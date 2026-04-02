@@ -1,0 +1,16 @@
+export {
+  gateStatusSchema,
+  designNodeTypeSchema,
+  designNodeSchema,
+  designTreeSchema,
+  patchNodeStatusSchema,
+  orchestratorModeSchema,
+  GATE_TRANSITIONS,
+  canTransitionTo,
+  type GateStatus,
+  type DesignNodeType,
+  type DesignNode,
+  type DesignTree,
+  type PatchNodeStatus,
+  type OrchestratorMode,
+} from "./schema.js";

@@ -1,0 +1,7 @@
+node_modules
+dist
+*.tsbuildinfo
+.riverofpain
+.env
+*.log
+.DS_Store

@@ -1,0 +1,19 @@
+{
+  "name": "riverofpain",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "packages/server",
+    "packages/web"
+  ],
+  "scripts": {
+    "test": "npm run test -w @riverofpain/shared",
+    "build": "npm run build -w @riverofpain/shared && npm run build -w @riverofpain/server && npm run build -w @riverofpain/web",
+    "dev": "npm run build -w @riverofpain/shared && concurrently -n server,web \"npm run dev -w @riverofpain/server\" \"npm run dev -w @riverofpain/web\"",
+    "start": "npm run start -w @riverofpain/server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}

@@ -1,0 +1,20 @@
+# Agent instructions (Pi / Cursor)
+
+This repository is **RiverOfPain**: a local-first web UI that steers **Pi** with prioritized **objectives** and **constraints** (**O&C**).
+
+## Before changing behavior
+
+1. Read [`OBJECTIVES.md`](OBJECTIVES.md) (high-level goals — desired outcomes) and [`CONSTRAINTS.md`](CONSTRAINTS.md) (rules + v1 delivery shape).
+2. Prefer updating **design** (`.riverofpain/design-tree.json` via the app, or documented plans) over changing **objectives** unless strategy changed.
+3. Respect **C-gates**: file-changing Pi runs tied to a design node should use **implement** mode only when that node is **`ready_for_impl`** (the server enforces this).
+4. **Test-driven development** (**O6**, **C-tdd**): for substantive behavior changes, add or extend a **failing test** first, implement until green, run **`npm test`** (and **`npm run build`** where types matter). Do not skip tests without an explicit, narrow reason stated in the change.
+
+## Layout
+
+- `packages/shared` — Zod schemas, gate transitions, shared types.
+- `packages/server` — Express API, WebSocket → Pi RPC, sandbox cwd, orchestrator (`src/orchestrator/`).
+- `packages/web` — React UI for O&C, design tree, Pi stream.
+
+## Run locally
+
+See root [`README.md`](README.md).
