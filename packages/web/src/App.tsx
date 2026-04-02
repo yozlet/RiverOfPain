@@ -17,6 +17,8 @@ import {
   type WsPrompt,
 } from "./api";
 
+const API_PORT_HINT = "3847";
+
 type Tab = "objectives" | "constraints" | "design" | "pi";
 
 function gateLabel(s: GateStatus): string {
@@ -332,6 +334,7 @@ export function App() {
 function PiPanel({ selectedNodeId }: { selectedNodeId: string | null }) {
   const [log, setLog] = useState<string[]>([]);
   const [connected, setConnected] = useState(false);
+  const [backendReachable, setBackendReachable] = useState<boolean | null>(null);
   const [mode, setMode] = useState<OrchestratorMode>("raw");
   const [message, setMessage] = useState(
     "Summarize the repository structure in three bullets.",
@@ -340,6 +343,20 @@ function PiPanel({ selectedNodeId }: { selectedNodeId: string | null }) {
 
   const append = useCallback((line: string) => {
     setLog((prev) => [...prev.slice(-400), line]);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/health")
+      .then((r) => {
+        if (!cancelled) setBackendReachable(r.ok);
+      })
+      .catch(() => {
+        if (!cancelled) setBackendReachable(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const connect = useCallback(() => {
@@ -370,6 +387,8 @@ function PiPanel({ selectedNodeId }: { selectedNodeId: string | null }) {
           );
         } else if (j.type === "error") {
           append(`[error] ${String(j.message)}`);
+        } else if (j.type === "stub_ack") {
+          append(`[stub] prompt accepted (test mode only)`);
         } else {
           append(JSON.stringify(j));
         }
@@ -405,11 +424,23 @@ function PiPanel({ selectedNodeId }: { selectedNodeId: string | null }) {
   return (
     <div className="panel">
       <h2>Pi session</h2>
-      <p className="meta">
-        WebSocket opens a Pi RPC subprocess with sandbox cwd (see{" "}
-        <code>SANDBOX_MODE</code>). Requires API keys in the server environment
-        (e.g. <code>ANTHROPIC_API_KEY</code>).
-      </p>
+      {backendReachable === false ? (
+        <p className="status err" style={{ marginBottom: "0.75rem" }}>
+          <strong>API server not reachable</strong> (expected on{" "}
+          <code>127.0.0.1:{API_PORT_HINT}</code>). The Pi WebSocket is proxied
+          from Vite to that port. From the <strong>repository root</strong> run{" "}
+          <code>npm run dev</code> so both the server and the web app start.
+          Running only <code>vite</code> / the web workspace alone will show{" "}
+          <code>ECONNREFUSED</code> in the terminal.
+        </p>
+      ) : null}
+      {backendReachable === true ? (
+        <p className="meta">
+          API OK — WebSocket opens a Pi RPC subprocess with sandbox cwd (see{" "}
+          <code>SANDBOX_MODE</code>). Requires API keys in the server environment
+          (e.g. <code>ANTHROPIC_API_KEY</code>).
+        </p>
+      ) : null}
       <div className="row">
         <span className="meta">
           {connected ? "connected" : "disconnected"}
