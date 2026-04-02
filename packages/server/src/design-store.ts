@@ -16,7 +16,7 @@ const DEFAULT_TREE: DesignTree = {
       bodyMarkdown:
         "Web UI + local backend + Pi RPC; objectives/constraints drive all orchestrated prompts; TDD for implementation (O6).",
       status: "draft",
-      servesObjectives: ["O1", "O2", "O3", "O4", "O5", "O6"],
+      servesObjectives: ["O1", "O2", "O3", "O4", "O5", "O6", "O7"],
     },
     {
       id: "n-ui",

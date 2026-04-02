@@ -6,6 +6,16 @@ export async function getHealth(): Promise<{ ok: boolean; projectRoot: string }>
   return r.json();
 }
 
+/** True if the RiverOfPain API responds (browser → Vite proxy → server :3847). */
+export async function probeApiReachable(): Promise<boolean> {
+  try {
+    const r = await fetch("/api/health", { cache: "no-store" });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function getObjectives(): Promise<{ content: string }> {
   const r = await fetch("/api/objectives");
   if (!r.ok) throw new Error(await r.text());

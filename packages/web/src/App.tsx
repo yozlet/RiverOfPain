@@ -11,13 +11,14 @@ import {
   getObjectives,
   patchNodeStatus,
   piWebSocketUrl,
+  probeApiReachable,
   putConstraints,
   putDesignTree,
   putObjectives,
   type WsPrompt,
 } from "./api";
 
-const API_PORT_HINT = "3847";
+const DEV_START_COMMAND = "npm run dev";
 
 type Tab = "objectives" | "constraints" | "design" | "pi";
 
@@ -29,6 +30,46 @@ function nextStatuses(from: GateStatus): GateStatus[] {
   return GATE_TRANSITIONS[from];
 }
 
+function BackendOfflineCallout({ onRetry }: { onRetry: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard.writeText(DEV_START_COMMAND).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+  return (
+    <div className="callout-backend-offline" role="alert">
+      <h2>Backend not reachable</h2>
+      <p>
+        This page talks to the RiverOfPain API on <code>127.0.0.1:3847</code>.
+        Vite proxies <code>/api</code> and <code>/ws/pi</code> to that port. If
+        only the web dev server is running, the terminal may show{" "}
+        <code>ECONNREFUSED</code> or a WebSocket proxy error — that is expected
+        until the API server is running.
+      </p>
+      <p>
+        <strong>Fix:</strong> in a terminal at the <strong>repository root</strong>{" "}
+        (the directory that contains the root <code>package.json</code>), run:
+      </p>
+      <code className="fix-command">{DEV_START_COMMAND}</code>
+      <p className="meta" style={{ marginTop: "0.35rem" }}>
+        That starts <code>@riverofpain/server</code> and{" "}
+        <code>@riverofpain/web</code> together. Do not rely on running only{" "}
+        <code>vite</code> from <code>packages/web</code> alone.
+      </p>
+      <div className="callout-actions">
+        <button type="button" className="secondary" onClick={copy}>
+          {copied ? "Copied" : "Copy command"}
+        </button>
+        <button type="button" className="primary" onClick={() => void onRetry()}>
+          Retry connection
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function App() {
   const [tab, setTab] = useState<Tab>("objectives");
   const [projectRoot, setProjectRoot] = useState<string>("");
@@ -38,19 +79,32 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [apiReachable, setApiReachable] = useState<boolean | null>(null);
 
   const loadAll = useCallback(async () => {
     setErr(null);
-    const [h, o, c, t] = await Promise.all([
-      getHealth(),
-      getObjectives(),
-      getConstraints(),
-      getDesignTree(),
-    ]);
-    setProjectRoot(h.projectRoot);
-    setObjectives(o.content);
-    setConstraints(c.content);
-    setTree(t);
+    setApiReachable(null);
+    try {
+      const [h, o, c, t] = await Promise.all([
+        getHealth(),
+        getObjectives(),
+        getConstraints(),
+        getDesignTree(),
+      ]);
+      setApiReachable(true);
+      setProjectRoot(h.projectRoot);
+      setObjectives(o.content);
+      setConstraints(c.content);
+      setTree(t);
+    } catch (e) {
+      const reachable = await probeApiReachable();
+      setApiReachable(reachable);
+      setErr(
+        reachable
+          ? String(e)
+          : "Could not load data — the API server is not running.",
+      );
+    }
   }, []);
 
   useEffect(() => {
@@ -182,6 +236,10 @@ export function App() {
           </button>
         ))}
       </nav>
+
+      {apiReachable === false ? (
+        <BackendOfflineCallout onRetry={loadAll} />
+      ) : null}
 
       {err ? <p className="status err">{err}</p> : null}
       {saveMsg ? <p className="status ok">{saveMsg}</p> : null}
@@ -325,16 +383,27 @@ export function App() {
       ) : null}
 
       {tab === "pi" ? (
-        <PiPanel selectedNodeId={selectedId} />
+        <PiPanel
+          selectedNodeId={selectedId}
+          apiReachable={apiReachable}
+          onRetryLoadAll={loadAll}
+        />
       ) : null}
     </div>
   );
 }
 
-function PiPanel({ selectedNodeId }: { selectedNodeId: string | null }) {
+function PiPanel({
+  selectedNodeId,
+  apiReachable,
+  onRetryLoadAll,
+}: {
+  selectedNodeId: string | null;
+  apiReachable: boolean | null;
+  onRetryLoadAll: () => void | Promise<void>;
+}) {
   const [log, setLog] = useState<string[]>([]);
   const [connected, setConnected] = useState(false);
-  const [backendReachable, setBackendReachable] = useState<boolean | null>(null);
   const [mode, setMode] = useState<OrchestratorMode>("raw");
   const [message, setMessage] = useState(
     "Summarize the repository structure in three bullets.",
@@ -343,20 +412,6 @@ function PiPanel({ selectedNodeId }: { selectedNodeId: string | null }) {
 
   const append = useCallback((line: string) => {
     setLog((prev) => [...prev.slice(-400), line]);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/health")
-      .then((r) => {
-        if (!cancelled) setBackendReachable(r.ok);
-      })
-      .catch(() => {
-        if (!cancelled) setBackendReachable(false);
-      });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   const connect = useCallback(() => {
@@ -399,11 +454,12 @@ function PiPanel({ selectedNodeId }: { selectedNodeId: string | null }) {
   }, [append]);
 
   useEffect(() => {
+    if (apiReachable !== true) return;
     connect();
     return () => {
       wsRef.current?.close();
     };
-  }, [connect]);
+  }, [connect, apiReachable]);
 
   const sendPrompt = () => {
     const ws = wsRef.current;
@@ -424,19 +480,24 @@ function PiPanel({ selectedNodeId }: { selectedNodeId: string | null }) {
   return (
     <div className="panel">
       <h2>Pi session</h2>
-      {backendReachable === false ? (
-        <p className="status err" style={{ marginBottom: "0.75rem" }}>
-          <strong>API server not reachable</strong> (expected on{" "}
-          <code>127.0.0.1:{API_PORT_HINT}</code>). The Pi WebSocket is proxied
-          from Vite to that port. From the <strong>repository root</strong> run{" "}
-          <code>npm run dev</code> so both the server and the web app start.
-          Running only <code>vite</code> / the web workspace alone will show{" "}
-          <code>ECONNREFUSED</code> in the terminal.
+      {apiReachable === false ? (
+        <p className="meta" style={{ marginBottom: "0.75rem" }}>
+          Follow the <strong>Backend not reachable</strong> notice above, then
+          click <strong>Retry connection</strong> there. You can also{" "}
+          <button
+            type="button"
+            className="secondary"
+            style={{ display: "inline", padding: "0.15rem 0.4rem" }}
+            onClick={() => void onRetryLoadAll()}
+          >
+            refresh API status
+          </button>
+          .
         </p>
       ) : null}
-      {backendReachable === true ? (
+      {apiReachable === true ? (
         <p className="meta">
-          API OK — WebSocket opens a Pi RPC subprocess with sandbox cwd (see{" "}
+          WebSocket opens a Pi RPC subprocess with sandbox cwd (see{" "}
           <code>SANDBOX_MODE</code>). Requires API keys in the server environment
           (e.g. <code>ANTHROPIC_API_KEY</code>).
         </p>
@@ -445,7 +506,17 @@ function PiPanel({ selectedNodeId }: { selectedNodeId: string | null }) {
         <span className="meta">
           {connected ? "connected" : "disconnected"}
         </span>
-        <button type="button" className="secondary" onClick={connect}>
+        <button
+          type="button"
+          className="secondary"
+          onClick={connect}
+          disabled={apiReachable !== true}
+          title={
+            apiReachable !== true
+              ? "Start the API server first (see notice above)"
+              : undefined
+          }
+        >
           Reconnect
         </button>
       </div>
