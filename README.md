@@ -16,19 +16,7 @@ npm run dev
 ```
 
 - **Web UI:** http://127.0.0.1:5173 (proxies `/api` and `/ws/pi` to the server)
-- **API:** http://127.0.0.1:3847
-
-### Pi tab / WebSocket: `ECONNREFUSED` or Vite `ws proxy error`
-
-Vite only proxies to the **API server** on port **3847**. If you start **only** the web app (for example `npm run dev -w @riverofpain/web` or `vite` from `packages/web`), the proxy has nothing to connect to.
-
-**Fix:** run from the **repository root**:
-
-```bash
-npm run dev
-```
-
-That starts **both** `@riverofpain/server` and `@riverofpain/web`. Integration tests in `packages/server` assert `/api/health` and `/ws/pi` behavior (`npm test`).
+- **API:** http://127.0.0.1:3847 — if it is not running, the web UI shows an in-app notice with the command to start it.
 
 ## Tests
 
@@ -37,6 +25,8 @@ RiverOfPain uses **test-driven development** as a steering principle ([`OBJECTIV
 ```bash
 npm test
 ```
+
+Runs Vitest in `packages/shared`, `packages/server` (HTTP + `/ws/pi` stub), and `packages/web` (`probeApiReachable` + offline callout UI).
 
 ## Production-ish run
 
