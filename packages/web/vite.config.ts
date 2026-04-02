@@ -5,6 +5,11 @@ import react from "@vitejs/plugin-react";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
+/** Used by packages/server dev-stack e2e tests only; normal dev keeps default 3847. */
+const e2eApiPort = process.env.RIVEROFPAIN_E2E_API_PORT;
+const apiOrigin = `http://127.0.0.1:${e2eApiPort ?? "3847"}`;
+const apiWs = `ws://127.0.0.1:${e2eApiPort ?? "3847"}`;
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -13,12 +18,26 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    /**
+     * Bind IPv4 explicitly. Default Vite often listens on `localhost` (::1 only on some
+     * OSes), while the API and docs use 127.0.0.1 — then `http://127.0.0.1:5173` fails
+     * with ECONNREFUSED and the Vite proxy never runs.
+     */
+    host: "127.0.0.1",
+    port: Number(process.env.VITE_DEV_PORT ?? 5173),
+    /** When port is overridden (e.g. e2e), fail fast instead of picking another port. */
+    strictPort: Boolean(process.env.VITE_DEV_PORT),
     proxy: {
-      "/api": { target: "http://127.0.0.1:3847", changeOrigin: true },
+      "/api": {
+        target: apiOrigin,
+        changeOrigin: true,
+      },
+      // Kept for tooling / alternate clients; the web app uses a direct WS URL in dev
+      // (see piWebSocketUrl) because Vite’s WS proxy is easy to misconfigure.
       "/ws/pi": {
-        target: "ws://127.0.0.1:3847",
+        target: apiWs,
         ws: true,
+        changeOrigin: true,
       },
     },
   },

@@ -41,7 +41,7 @@ Serve the web `packages/web/dist` with any static host, or open via `vite previe
 
 | `SANDBOX_MODE` | Behavior |
 |----------------|----------|
-| `copy` (default) | Copy project (excluding `node_modules`, `.git`, `.riverofpain`, …) into `.riverofpain/sandboxes/<id>/`; Pi `cwd` is the copy. |
+| `copy` (default) | Copy project (excluding `node_modules`, `.git`, `.riverofpain`, …) into a temp dir under `os.tmpdir()/riverofpain-sandboxes/<key>/<id>/` (not under the repo — `fs.cpSync` cannot copy into a descendant of the source). Pi `cwd` is the copy. |
 | `workspace` | Pi `cwd` = project root — use for **dogfood** on this repo (O5). See [`docs/SANDBOX.md`](docs/SANDBOX.md). |
 
 Optional: `PI_EXECUTABLE` — custom command (e.g. full path to `pi`). Default: `npx -y @mariozechner/pi-coding-agent -- --mode rpc`.

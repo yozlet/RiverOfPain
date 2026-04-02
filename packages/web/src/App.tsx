@@ -15,6 +15,7 @@ import {
   putConstraints,
   putDesignTree,
   putObjectives,
+  waitForApiReachable,
   type WsPrompt,
 } from "./api";
 
@@ -56,7 +57,10 @@ function BackendOfflineCallout({ onRetry }: { onRetry: () => void }) {
       <p className="meta" style={{ marginTop: "0.35rem" }}>
         That starts <code>@riverofpain/server</code> and{" "}
         <code>@riverofpain/web</code> together. Do not rely on running only{" "}
-        <code>vite</code> from <code>packages/web</code> alone.
+        <code>vite</code> from <code>packages/web</code> alone. If you already
+        use that command, the API can still be a few seconds behind the browser —
+        use <strong>Retry connection</strong> once the terminal shows the server
+        listening on <code>3847</code>.
       </p>
       <div className="callout-actions">
         <button type="button" className="secondary" onClick={copy}>
@@ -97,7 +101,10 @@ export function App() {
       setConstraints(c.content);
       setTree(t);
     } catch (e) {
-      const reachable = await probeApiReachable();
+      let reachable = await probeApiReachable();
+      if (!reachable) {
+        reachable = await waitForApiReachable();
+      }
       setApiReachable(reachable);
       setErr(
         reachable

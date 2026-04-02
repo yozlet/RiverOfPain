@@ -5,7 +5,7 @@
 **Primary v1 approach: managed workspace directory**
 
 1. **`SANDBOX_MODE=copy` (default)**  
-   - Before each Pi session, the backend creates `.riverofpain/sandboxes/<sessionId>/` and copies the **project root** into it (excluding `node_modules`, `.git`, `.riverofpain`, `dist`, `build` to keep copies fast).  
+   - Before each Pi session, the backend copies the **project root** into `os.tmpdir()/riverofpain-sandboxes/<projectKey>/<sessionId>/` (excluding `node_modules`, `.git`, `.riverofpain`, `dist`, `build` to keep copies fast). The copy **cannot** live under the project root: Node’s `fs.cpSync` rejects “copy directory into its own subdirectory.”  
    - Pi is spawned with `cwd` = that directory.  
    - **Git / credentials**: the copy **excludes `.git`** in v1; Pi operates on a plain tree. Reconcile changes manually or via future “apply patch back” workflow. This avoids leaking host credentials into the sandbox.  
    - **Trade-off**: No `git push` from inside sandbox without a later enhancement.

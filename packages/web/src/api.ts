@@ -16,6 +16,23 @@ export async function probeApiReachable(): Promise<boolean> {
   }
 }
 
+/**
+ * Polls /api/health after a failed load (e.g. server still binding while Vite is up).
+ */
+export async function waitForApiReachable(opts?: {
+  maxWaitMs?: number;
+  intervalMs?: number;
+}): Promise<boolean> {
+  const maxWaitMs = opts?.maxWaitMs ?? 15_000;
+  const intervalMs = opts?.intervalMs ?? 200;
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    if (await probeApiReachable()) return true;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  return false;
+}
+
 export async function getObjectives(): Promise<{ content: string }> {
   const r = await fetch("/api/objectives");
   if (!r.ok) throw new Error(await r.text());
@@ -76,7 +93,15 @@ export async function patchNodeStatus(
   }
 }
 
+const DEFAULT_API_PORT = "3847";
+
 export function piWebSocketUrl(): string {
+  // In dev, connect straight to the API port. Vite’s HTTP proxy works well for fetch;
+  // WebSocket upgrades through the dev proxy are brittle (Host/Origin, timing).
+  if (import.meta.env.DEV) {
+    const port = import.meta.env.VITE_API_PORT ?? DEFAULT_API_PORT;
+    return `ws://127.0.0.1:${port}/ws/pi`;
+  }
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${window.location.host}/ws/pi`;
 }
