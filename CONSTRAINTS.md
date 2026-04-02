@@ -20,6 +20,7 @@
 | **S-simplicity** | Prefer file-backed persistence for O&C (`OBJECTIVES.md`, `CONSTRAINTS.md`) with JSON for machine state (design tree) until a DB is justified. |
 | **S-docker** | Optional later: Docker/Podman for stronger isolation; v1 documents path without requiring Docker installed. |
 | **S-test-runner** | Prefer **Vitest** (or one runner per package) for TS; expand coverage as packages grow. |
+| **S-in-product-diagnostics** | If the UI can **detect** a failure (e.g. `/api/health` or WebSocket proxy unreachable), show **actionable steps in the UI** (and optional **Retry**). Do not rely on README troubleshooting alone for that path (**O7**). |
 
 ## Up-front implementation choices (not competing with O&C)
 
@@ -28,7 +29,7 @@ These are **constraints** so they do not silently outrank **objectives**:
 - **Pi** as the tool-executing agent (see **C-pi-executor**).
 - **Monorepo** `packages/shared`, `packages/server`, `packages/web` (see **S-stack**).
 
-## V1 delivery shape (implements O1–O6; not a second priority stack)
+## V1 delivery shape (implements O1–O7; not a second priority stack)
 
 The following are **design decisions** for the first ship. They exist to satisfy the **objectives** above; they are **not** substitutes for them. If a better approach appears, change the implementation—keep **objectives** stable unless strategy changed.
 
@@ -39,4 +40,5 @@ The following are **design decisions** for the first ship. They exist to satisfy
 | **Design decomposition in the product** | Persisted **hybrid tree** (structured fields + per-node Markdown) with gates **draft → agreed → ready_for_impl**; file-backed at `.riverofpain/design-tree.json` (supports **O2**; see **C-gates**). |
 | **Prompt assembly** | Orchestrator injects current O&C and **active design subtree** into Pi prompts (supports **O1**; see **C-orchestrator-inject**). |
 | **Execution boundary** | Sandbox policy in `docs/SANDBOX.md` (**C-isolation**; supports **O3**). |
-| **Verification** | Root **`npm test`** (starts with `@riverofpain/shared`); **`npm run build`** remains the compile gate. Supports **O6** / **C-tdd**. |
+| **Verification** | Root **`npm test`**: `@riverofpain/shared`, `@riverofpain/server` (integration), `@riverofpain/web` (API probe + offline callout). **`npm run build`** remains the compile gate. Supports **O6** / **C-tdd**. |
+| **Offline detection** | Web app probes **`/api/health`** and shows a **global callout** when the backend is unreachable, with the exact fix command (`npm run dev` from repo root). Supports **O7** / **S-in-product-diagnostics**. |

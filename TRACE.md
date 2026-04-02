@@ -9,9 +9,9 @@ Use this table so every significant design chunk **serves** explicit **objective
 | `packages/shared` tests | O6 | C-tdd, S-test-runner |
 | `packages/server` Pi RPC + sandbox | O2, O3, O4 | C-pi-executor, C-isolation |
 | `packages/server` orchestrator | O1, O2, O6 | C-orchestrator-inject, C-gates, C-tdd |
-| `packages/web` O&C + tree UI | O1, O2, O4, O5 | C-gates, C-oc-steering |
+| `packages/web` O&C + tree UI + API offline callout | O1, O2, O4, O5, O7 | C-gates, C-oc-steering, S-in-product-diagnostics |
 | Root `OBJECTIVES.md` / `CONSTRAINTS.md` | O5 | C-oc-steering |
-| **V1 delivery shape** (table in `CONSTRAINTS.md`) | O1–O6 | (implementation constraints above) |
+| **V1 delivery shape** (table in `CONSTRAINTS.md`) | O1–O7 | (implementation constraints above) |
 
 When adding ADRs or plans, add a row here or prefix the doc with:
 

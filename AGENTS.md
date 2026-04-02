@@ -4,7 +4,7 @@ This repository is **RiverOfPain**: a local-first web UI that steers **Pi** with
 
 ## Before changing behavior
 
-1. Read [`OBJECTIVES.md`](OBJECTIVES.md) (high-level goals — desired outcomes) and [`CONSTRAINTS.md`](CONSTRAINTS.md) (rules + v1 delivery shape).
+1. Read [`OBJECTIVES.md`](OBJECTIVES.md) (high-level goals — desired outcomes) and [`CONSTRAINTS.md`](CONSTRAINTS.md) (rules + v1 delivery shape). **O7** / **S-in-product-diagnostics**: prefer detecting common failures in the UI over README-only troubleshooting.
 2. Prefer updating **design** (`.riverofpain/design-tree.json` via the app, or documented plans) over changing **objectives** unless strategy changed.
 3. Respect **C-gates**: file-changing Pi runs tied to a design node should use **implement** mode only when that node is **`ready_for_impl`** (the server enforces this).
 4. **Test-driven development** (**O6**, **C-tdd**): for substantive behavior changes, add or extend a **failing test** first, implement until green, run **`npm test`** (and **`npm run build`** where types matter). Do not skip tests without an explicit, narrow reason stated in the change.
