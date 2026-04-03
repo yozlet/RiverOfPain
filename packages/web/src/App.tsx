@@ -304,7 +304,11 @@ export function App() {
           <h2>Hybrid design tree</h2>
           <p className="meta">
             Gates: draft → agreed → ready_for_impl. Pi <strong>implement</strong>{" "}
-            mode requires <code>ready_for_impl</code>.
+            mode requires <code>ready_for_impl</code>. To evolve design with Pi,
+            open <strong>Pi session</strong>, choose <strong>decompose</strong> or{" "}
+            <strong>refine</strong> — the node selected here sets prompt context
+            (lineage to root). Then merge Pi&apos;s output here and{" "}
+            <strong>Save tree</strong> (see README).
           </p>
           <div className="detail-grid">
             <div>
@@ -503,11 +507,23 @@ function PiPanel({
         </p>
       ) : null}
       {apiReachable === true ? (
-        <p className="meta">
-          WebSocket opens a Pi RPC subprocess with sandbox cwd (see{" "}
-          <code>SANDBOX_MODE</code>). Requires API keys in the server environment
-          (e.g. <code>ANTHROPIC_API_KEY</code>).
-        </p>
+        <>
+          <p className="meta">
+            WebSocket opens a Pi RPC subprocess with sandbox cwd (see{" "}
+            <code>SANDBOX_MODE</code>). Requires API keys in the server environment
+            (e.g. <code>ANTHROPIC_API_KEY</code>).
+          </p>
+          <p className="meta">
+            <strong>Design evolution:</strong> use <strong>decompose</strong> or{" "}
+            <strong>refine</strong>. Save <strong>Objectives</strong> and{" "}
+            <strong>Constraints</strong> first — the server reads those files from
+            disk when you send. The design node selected on the{" "}
+            <strong>Design tree</strong> tab supplies lineage to the prompt. Pi
+            output is not applied to the tree automatically; use{" "}
+            <strong>Save tree</strong> there or edit{" "}
+            <code>.riverofpain/design-tree.json</code>.
+          </p>
+        </>
       ) : null}
       <div className="row">
         <span className="meta">

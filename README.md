@@ -52,7 +52,28 @@ Optional: `RIVEROFPAIN_PROJECT_ROOT` — absolute path to repo root (must contai
 
 1. Set `SANDBOX_MODE=workspace` so Pi edits this checkout.
 2. Use the **Objectives** and **Constraints** tabs; saves write `OBJECTIVES.md` / `CONSTRAINTS.md` in the project root.
-3. Use **Design tree** gates, then **Pi session** with orchestrator modes.
+3. **Evolve the design tree** with Pi (see **Design tree evolution** below), advance **Design tree** gates, then use **Pi session** **implement** on **ready_for_impl** nodes when you want TDD coding.
+
+## Design tree evolution
+
+The design tree does **not** auto-update when you only edit objectives and constraints. To evolve design with Pi:
+
+```mermaid
+flowchart LR
+  saveOC[Save O and C to disk]
+  pickNode[Select node on Design tree]
+  mode["Pi: decompose or refine"]
+  send[Send prompt]
+  apply[Edit tree plus Save tree or file edit]
+  saveOC --> pickNode --> mode --> send --> apply
+```
+
+1. **Save** objectives and constraints so they are on disk — the server reads `OBJECTIVES.md` and `CONSTRAINTS.md` at **Send to Pi** time (unsaved editor text is not used).
+2. On **Design tree**, **select** the node whose **lineage** (that node and its ancestors to the root) is the active design context in the prompt.
+3. Open **Pi session**, set **Orchestrator mode** to **`decompose`** (break work into smaller nodes) or **`refine`** (tighten the subtree), enter your message, and **Send to Pi**.
+4. **Integrate** the result: edit nodes on **Design tree** and click **Save tree**, or have Pi update `.riverofpain/design-tree.json` (for example with `SANDBOX_MODE=workspace`). The server does **not** merge Pi replies into the tree for you.
+
+**Modes (summary):** `decompose` and `refine` inject full O&C plus the selected lineage. **`implement`** runs TDD-style coding only when the selected node is **ready_for_impl** (enforced in the WebSocket handler). **`raw`** sends your message only — no orchestrator bundle. See [`packages/server/src/orchestrator/ORCHESTRATOR.md`](packages/server/src/orchestrator/ORCHESTRATOR.md).
 
 ## Traceability
 
