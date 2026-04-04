@@ -104,6 +104,7 @@ describe("App design evolution in-product hints (O5 / steering copy)", () => {
     expect(screen.getByText(/decompose/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Pi session" }));
+    fireEvent.click(screen.getByText("How Pi session works"));
     await waitFor(() => {
       expect(screen.getByText(/Design evolution:/)).toBeInTheDocument();
     });
