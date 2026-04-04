@@ -343,34 +343,37 @@ export function App() {
 
   return (
     <div className="app">
-      <header>
-        <h1>RiverOfPain</h1>
-        <p>
-          Objective-driven Pi agent — steering: <code>OBJECTIVES.md</code> /{" "}
-          <code>CONSTRAINTS.md</code>
-          {projectRoot ? (
-            <>
-              {" "}
-              · project{" "}
-              {projectSwitchingEnabled && allowlistedProjects.length > 0 ? (
-                <select
-                  aria-label="Active project"
-                  value={projectRoot}
-                  onChange={(e) => void switchActiveProject(e.target.value)}
-                  className="project-select"
-                >
-                  {allowlistedProjects.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <code>{projectRoot}</code>
-              )}
-            </>
-          ) : null}
-        </p>
+      <header className="app-header">
+        <div className="app-header-top">
+          <h1 className="app-header-title">RiverOfPain</h1>
+          <span className="app-header-desc">
+            This app steers Pi using <code>OBJECTIVES.md</code> /{" "}
+            <code>CONSTRAINTS.md</code>
+          </span>
+        </div>
+        {projectRoot ? (
+          <p className="app-header-project-line">
+            <span className="app-header-project-label">Active project</span>{" "}
+            {projectSwitchingEnabled && allowlistedProjects.length > 0 ? (
+              <select
+                aria-label="Active project"
+                value={projectRoot}
+                onChange={(e) => void switchActiveProject(e.target.value)}
+                className="project-select app-header-project-select"
+              >
+                {allowlistedProjects.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <code className="app-header-path" title={projectRoot}>
+                {projectRoot}
+              </code>
+            )}
+          </p>
+        ) : null}
       </header>
 
       <nav className="tabs">

@@ -51,23 +51,66 @@ body {
   flex-direction: column;
 }
 
-header {
+.app-header {
   border-bottom: 1px solid var(--border);
-  padding-bottom: 1rem;
-  margin-bottom: 1.5rem;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.85rem;
 }
 
-header h1 {
+.app-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.65rem;
+}
+
+.app-header-title {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.02em;
+  line-height: 1.2;
+  flex-shrink: 0;
 }
 
-header p {
-  margin: 0.35rem 0 0;
+.app-header-desc {
+  margin: 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.app-header-desc code {
+  font-size: 0.7rem;
+}
+
+.app-header-project-line {
+  margin: 0.18rem 0 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.app-header-project-line code {
+  font-size: 0.7rem;
+}
+
+.app-header-project-label {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.app-header-path {
+  word-break: break-all;
+}
+
+select.app-header-project-select {
+  max-width: min(100%, 28rem);
+  font-size: 0.72rem;
+  padding: 0.15rem 0.35rem;
+  vertical-align: middle;
 }
 
 .callout-backend-offline {
