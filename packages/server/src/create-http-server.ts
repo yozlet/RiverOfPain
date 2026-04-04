@@ -130,12 +130,18 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
   });
 
   app.get("/api/objectives", (_req, res) => {
+    const root = ctx.getProjectRoot();
+    const expectedPath = objectivesPath(root);
     try {
-      const content = readObjectivesMarkdown(ctx.getProjectRoot());
+      const content = readObjectivesMarkdown(root);
       res.json({ content });
     } catch (e) {
-      res.status(500).json({
-        error: e instanceof Error ? e.message : String(e),
+      const msg = e instanceof Error ? e.message : String(e);
+      const missing = msg.includes("Neither OBJECTIVES");
+      res.status(missing ? 404 : 500).json({
+        error: msg,
+        code: missing ? "OBJECTIVES_FILE_MISSING" : "OBJECTIVES_READ_FAILED",
+        details: { expectedPath, projectRoot: root },
       });
     }
   });
@@ -151,12 +157,18 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
   });
 
   app.get("/api/constraints", (_req, res) => {
+    const root = ctx.getProjectRoot();
+    const p = constraintsPath(root);
     try {
-      const content = fs.readFileSync(constraintsPath(ctx.getProjectRoot()), "utf8");
+      const content = fs.readFileSync(p, "utf8");
       res.json({ content });
     } catch (e) {
-      res.status(500).json({
+      const err = e as NodeJS.ErrnoException;
+      const missing = err.code === "ENOENT";
+      res.status(missing ? 404 : 500).json({
         error: e instanceof Error ? e.message : String(e),
+        code: missing ? "CONSTRAINTS_FILE_MISSING" : "CONSTRAINTS_READ_FAILED",
+        details: { path: p, projectRoot: root },
       });
     }
   });
@@ -324,6 +336,13 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
           });
           return;
         }
+        try {
+          const event: unknown = JSON.parse(ev.line);
+          send({ type: "pi_event", event });
+        } catch {
+          send({ type: "pi_unparsed_line", line: ev.line });
+        }
+        return;
       }
       send(ev);
     };

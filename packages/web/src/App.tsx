@@ -35,6 +35,12 @@ import {
   type WsPiRpc,
   type WsPrompt,
 } from "./api";
+import { formatPiEventLine } from "./formatPiEventLine";
+import { ErrorBanner } from "./ErrorBanner";
+import {
+  normalizeUnknownError,
+  type UserFacingError,
+} from "./user-facing-error";
 
 const DEV_START_COMMAND = "npm run dev";
 
@@ -107,17 +113,17 @@ export function App() {
   const [tree, setTree] = useState<DesignTree | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<UserFacingError | null>(null);
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
   const [piLogLines, setPiLogLines] = useState<string[]>([]);
   const [serverDiagLines, setServerDiagLines] = useState<string[]>([]);
   const [issues, setIssues] = useState<IssuesFile | null>(null);
-  const [issuesErr, setIssuesErr] = useState<string | null>(null);
+  const [issuesErr, setIssuesErr] = useState<UserFacingError | null>(null);
   const [newIssueTitle, setNewIssueTitle] = useState("");
   const [newIssueBody, setNewIssueBody] = useState("");
   const [tailRelPath, setTailRelPath] = useState("");
   const [tailContent, setTailContent] = useState<string | null>(null);
-  const [tailErr, setTailErr] = useState<string | null>(null);
+  const [tailErr, setTailErr] = useState<UserFacingError | null>(null);
 
   const appendPiLine = useCallback((line: string) => {
     setPiLogLines((prev) => [...prev.slice(-400), line]);
@@ -147,16 +153,24 @@ export function App() {
         reachable = await waitForApiReachable();
       }
       setApiReachable(reachable);
-      setErr(
-        reachable
-          ? String(e)
-          : "Could not load data — the API server is not running.",
-      );
+      if (!reachable) {
+        // BackendOfflineCallout already explains; avoid a second role="alert".
+        setErr(null);
+      } else {
+        setErr(
+          normalizeUnknownError(e, {
+            operation:
+              "Loading dashboard (health, projects, objectives, constraints, design tree)",
+          }),
+        );
+      }
     }
   }, []);
 
   useEffect(() => {
-    loadAll().catch((e) => setErr(String(e)));
+    loadAll().catch((e) =>
+      setErr(normalizeUnknownError(e, { operation: "Initial dashboard load" })),
+    );
   }, [loadAll]);
 
   useEffect(() => {
@@ -164,7 +178,11 @@ export function App() {
     setIssuesErr(null);
     getIssues()
       .then(setIssues)
-      .catch((e) => setIssuesErr(String(e)));
+      .catch((e) =>
+        setIssuesErr(
+          normalizeUnknownError(e, { operation: "GET /api/issues" }),
+        ),
+      );
   }, [tab, apiReachable, projectRoot]);
 
   useEffect(() => {
@@ -208,7 +226,11 @@ export function App() {
       setSaveMsg("Switched active project");
       await loadAll();
     } catch (e) {
-      setErr(String(e));
+      setErr(
+        normalizeUnknownError(e, {
+          operation: "POST /api/active-project (switch project)",
+        }),
+      );
     }
   };
 
@@ -235,7 +257,9 @@ export function App() {
       await putObjectives(objectives);
       setSaveMsg("Objectives saved to OBJECTIVES.md");
     } catch (e) {
-      setErr(String(e));
+      setErr(
+        normalizeUnknownError(e, { operation: "PUT /api/objectives" }),
+      );
     }
   };
 
@@ -246,7 +270,9 @@ export function App() {
       await putConstraints(constraints);
       setSaveMsg("Constraints saved to CONSTRAINTS.md");
     } catch (e) {
-      setErr(String(e));
+      setErr(
+        normalizeUnknownError(e, { operation: "PUT /api/constraints" }),
+      );
     }
   };
 
@@ -258,7 +284,9 @@ export function App() {
       await putDesignTree(tree);
       setSaveMsg("Design tree saved");
     } catch (e) {
-      setErr(String(e));
+      setErr(
+        normalizeUnknownError(e, { operation: "PUT /api/design-tree" }),
+      );
     }
   };
 
@@ -271,7 +299,11 @@ export function App() {
       setTree(t);
       setSaveMsg(`Status → ${to}`);
     } catch (e) {
-      setErr(String(e));
+      setErr(
+        normalizeUnknownError(e, {
+          operation: `PATCH design node status → ${to}`,
+        }),
+      );
     }
   };
 
@@ -354,7 +386,7 @@ export function App() {
         <BackendOfflineCallout onRetry={loadAll} />
       ) : null}
 
-      {err ? <p className="status err">{err}</p> : null}
+      <ErrorBanner error={err} />
       {saveMsg ? <p className="status ok">{saveMsg}</p> : null}
 
       {tab === "objectives" ? (
@@ -552,13 +584,19 @@ export function App() {
                   setTailContent(null);
                   getProjectLogTail(tailRelPath.trim())
                     .then((r) => setTailContent(r.content))
-                    .catch((e) => setTailErr(String(e)));
+                    .catch((e) =>
+                      setTailErr(
+                        normalizeUnknownError(e, {
+                          operation: "GET /api/project-log-tail",
+                        }),
+                      ),
+                    );
                 }}
               >
                 Fetch tail
               </button>
             </div>
-            {tailErr ? <p className="status err">{tailErr}</p> : null}
+            <ErrorBanner error={tailErr} variant="compact" />
             {tailContent != null ? (
               <pre className="pi-log" style={{ marginTop: "0.5rem" }}>
                 {tailContent}
@@ -581,13 +619,25 @@ export function App() {
             setIssuesErr(null);
             getIssues()
               .then(setIssues)
-              .catch((e) => setIssuesErr(String(e)));
+              .catch((e) =>
+                setIssuesErr(
+                  normalizeUnknownError(e, { operation: "GET /api/issues" }),
+                ),
+              );
           }}
           onSave={async (next: IssuesFile) => {
             setIssuesErr(null);
-            await putIssues(next);
-            setIssues(next);
-            setSaveMsg("Issues saved to .riverofpain/issues.json");
+            try {
+              await putIssues(next);
+              setIssues(next);
+              setSaveMsg("Issues saved to .riverofpain/issues.json");
+            } catch (e) {
+              const u = normalizeUnknownError(e, {
+                operation: "PUT /api/issues",
+              });
+              setIssuesErr(u);
+              throw u;
+            }
           }}
         />
       ) : null}
@@ -608,7 +658,7 @@ function IssuesPanel({
 }: {
   apiReachable: boolean | null;
   issues: IssuesFile | null;
-  issuesErr: string | null;
+  issuesErr: UserFacingError | null;
   newIssueTitle: string;
   newIssueBody: string;
   onNewTitle: (s: string) => void;
@@ -625,7 +675,11 @@ function IssuesPanel({
         i.id === id ? { ...i, status } : i,
       ),
     };
-    await onSave(next);
+    try {
+      await onSave(next);
+    } catch {
+      /* onSave sets issuesErr */
+    }
   };
 
   const addIssue = async () => {
@@ -645,14 +699,22 @@ function IssuesPanel({
         },
       ],
     };
-    await onSave(next);
-    onNewTitle("");
-    onNewBody("");
+    try {
+      await onSave(next);
+      onNewTitle("");
+      onNewBody("");
+    } catch {
+      /* onSave sets issuesErr */
+    }
   };
 
   const removeIssue = async (id: string) => {
     if (!issues) return;
-    await onSave({ issues: issues.issues.filter((i) => i.id !== id) });
+    try {
+      await onSave({ issues: issues.issues.filter((i) => i.id !== id) });
+    } catch {
+      /* onSave sets issuesErr */
+    }
   };
 
   return (
@@ -665,7 +727,7 @@ function IssuesPanel({
       {apiReachable !== true ? (
         <p className="meta">Connect to the API to load issues.</p>
       ) : null}
-      {issuesErr ? <p className="status err">{issuesErr}</p> : null}
+      <ErrorBanner error={issuesErr} variant="compact" />
       {issues ? (
         <>
           <div className="toolbar">
@@ -770,9 +832,8 @@ function PiPanel({
   const [currentModelSummary, setCurrentModelSummary] = useState("");
   const [modelsLoading, setModelsLoading] = useState(false);
   const [applyModelBusy, setApplyModelBusy] = useState(false);
-  const [modelActionsError, setModelActionsError] = useState<string | null>(
-    null,
-  );
+  const [modelActionsError, setModelActionsError] =
+    useState<UserFacingError | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const rpcPendingRef = useRef(
     new Map<
@@ -847,7 +908,11 @@ function PiPanel({
         setCurrentModelSummary("No model selected");
       }
     } catch (e) {
-      setModelActionsError(e instanceof Error ? e.message : String(e));
+      setModelActionsError(
+        normalizeUnknownError(e, {
+          operation: "Pi RPC (list models / get_state)",
+        }),
+      );
     } finally {
       setModelsLoading(false);
     }
@@ -866,7 +931,9 @@ function PiPanel({
       });
       await refreshPiModels();
     } catch (e) {
-      setModelActionsError(e instanceof Error ? e.message : String(e));
+      setModelActionsError(
+        normalizeUnknownError(e, { operation: "Pi RPC (set_model)" }),
+      );
     } finally {
       setApplyModelBusy(false);
     }
@@ -908,8 +975,10 @@ function PiPanel({
           }
           return;
         }
-        if (j.type === "pi_line") {
-          append(j.line as string);
+        if (j.type === "pi_event") {
+          append(formatPiEventLine((j as { event?: unknown }).event));
+        } else if (j.type === "pi_unparsed_line") {
+          append(`[unparsed stdout] ${String((j as { line?: string }).line ?? "")}`);
         } else if (j.type === "pi_stderr") {
           append(`[stderr] ${j.data}`);
         } else if (j.type === "sandbox") {
@@ -1021,11 +1090,7 @@ function PiPanel({
       <p className="meta" style={{ marginBottom: "0.35rem" }}>
         Current: {currentModelSummary || (connected ? "…" : "—")}
       </p>
-      {modelActionsError ? (
-        <p className="meta" style={{ color: "var(--error, #c62828)" }}>
-          {modelActionsError}
-        </p>
-      ) : null}
+      <ErrorBanner error={modelActionsError} variant="compact" />
       <div className="row" style={{ alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
         <label className="meta" htmlFor="rop-pi-model-select">
           Pi model

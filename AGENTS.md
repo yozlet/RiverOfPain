@@ -15,6 +15,10 @@ This repository is **RiverOfPain**: a local-first web UI that steers **Pi** with
 - `packages/server` — Express API, WebSocket → Pi (embedded `AgentSession` by default; optional subprocess RPC), sandbox cwd, orchestrator (`src/orchestrator/`).
 - `packages/web` — React UI for O&C, design tree, Pi stream.
 
+## User-visible errors (web + API)
+
+Do not show a bare **“Error”** or raw `throw` with an empty message. Use **`UserFacingError`** (`packages/web/src/user-facing-error.ts`) with **summary**, **advice**, and a **debug** object; render via **`ErrorBanner`**. API failures go through **`riverOfPainJson`** in `packages/web/src/api.ts`. New HTTP errors should return JSON `{ error, code?, details? }` with a **non-empty** `error` string. See [`docs/UI_ERRORS.md`](docs/UI_ERRORS.md).
+
 ## Run locally
 
 See root [`README.md`](README.md).

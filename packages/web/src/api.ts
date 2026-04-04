@@ -4,6 +4,11 @@ import type {
   IssuesFile,
   OrchestratorMode,
 } from "@riverofpain/shared";
+import {
+  userFacingFromFailedResponse,
+  userFacingFromInvalidJson,
+  userFacingFromNetwork,
+} from "./user-facing-error";
 
 export type ProjectsResponse = {
   activeProjectRoot: string;
@@ -11,10 +16,30 @@ export type ProjectsResponse = {
   projectSwitchingEnabled: boolean;
 };
 
+async function riverOfPainJson<T>(
+  path: string,
+  init: RequestInit | undefined,
+  operation: string,
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, cache: "no-store" });
+  } catch (e) {
+    throw userFacingFromNetwork(e, { operation, url: path });
+  }
+  const text = await res.text();
+  if (!res.ok) {
+    throw userFacingFromFailedResponse(res, text, { operation, url: path });
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch (e) {
+    throw userFacingFromInvalidJson({ operation, url: path }, text, e);
+  }
+}
+
 export async function getHealth(): Promise<{ ok: boolean; projectRoot: string }> {
-  const r = await fetch("/api/health");
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
+  return riverOfPainJson("/api/health", undefined, "GET /api/health");
 }
 
 /** True if the RiverOfPain API responds (browser → Vite proxy → server :3847). */
@@ -45,87 +70,65 @@ export async function waitForApiReachable(opts?: {
 }
 
 export async function getProjects(): Promise<ProjectsResponse> {
-  const r = await fetch("/api/projects");
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
+  return riverOfPainJson("/api/projects", undefined, "GET /api/projects");
 }
 
 export async function postActiveProject(
   projectRoot: string,
 ): Promise<{ ok: boolean; projectRoot: string }> {
-  const r = await fetch("/api/active-project", {
+  return riverOfPainJson("/api/active-project", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ projectRoot }),
-  });
-  if (!r.ok) {
-    const j = await r.json().catch(() => ({}));
-    throw new Error((j as { error?: string }).error ?? (await r.text()));
-  }
-  return r.json();
+  }, "POST /api/active-project (switch project)");
 }
 
 export async function getObjectives(): Promise<{ content: string }> {
-  const r = await fetch("/api/objectives");
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
+  return riverOfPainJson("/api/objectives", undefined, "GET /api/objectives");
 }
 
 export async function putObjectives(content: string): Promise<void> {
-  const r = await fetch("/api/objectives", {
+  await riverOfPainJson("/api/objectives", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ content }),
-  });
-  if (!r.ok) throw new Error(await r.text());
+  }, "PUT /api/objectives");
 }
 
 export async function getConstraints(): Promise<{ content: string }> {
-  const r = await fetch("/api/constraints");
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
+  return riverOfPainJson("/api/constraints", undefined, "GET /api/constraints");
 }
 
 export async function putConstraints(content: string): Promise<void> {
-  const r = await fetch("/api/constraints", {
+  await riverOfPainJson("/api/constraints", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ content }),
-  });
-  if (!r.ok) throw new Error(await r.text());
+  }, "PUT /api/constraints");
 }
 
 export async function getDesignTree(): Promise<DesignTree> {
-  const r = await fetch("/api/design-tree");
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
+  return riverOfPainJson("/api/design-tree", undefined, "GET /api/design-tree");
 }
 
 export async function putDesignTree(tree: DesignTree): Promise<void> {
-  const r = await fetch("/api/design-tree", {
+  await riverOfPainJson("/api/design-tree", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(tree),
-  });
-  if (!r.ok) throw new Error(await r.text());
+  }, "PUT /api/design-tree");
 }
 
 export async function getIssues(): Promise<IssuesFile> {
-  const r = await fetch("/api/issues");
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
+  return riverOfPainJson("/api/issues", undefined, "GET /api/issues");
 }
 
 export async function putIssues(data: IssuesFile): Promise<void> {
-  const r = await fetch("/api/issues", {
+  await riverOfPainJson("/api/issues", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
-  });
-  if (!r.ok) {
-    const j = await r.json().catch(() => ({}));
-    throw new Error((j as { error?: string }).error ?? (await r.text()));
-  }
+  }, "PUT /api/issues");
 }
 
 export async function getProjectLogTail(
@@ -134,27 +137,26 @@ export async function getProjectLogTail(
 ): Promise<{ path: string; content: string }> {
   const q = new URLSearchParams({ path: relPath });
   if (maxBytes != null) q.set("maxBytes", String(maxBytes));
-  const r = await fetch(`/api/project-log-tail?${q}`);
-  if (!r.ok) {
-    const j = await r.json().catch(() => ({}));
-    throw new Error((j as { error?: string }).error ?? (await r.text()));
-  }
-  return r.json();
+  return riverOfPainJson(
+    `/api/project-log-tail?${q}`,
+    undefined,
+    "GET /api/project-log-tail",
+  );
 }
 
 export async function patchNodeStatus(
   id: string,
   status: GateStatus,
 ): Promise<void> {
-  const r = await fetch(`/api/design-nodes/${encodeURIComponent(id)}/status`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status }),
-  });
-  if (!r.ok) {
-    const j = await r.json().catch(() => ({}));
-    throw new Error((j as { error?: string }).error ?? (await r.text()));
-  }
+  await riverOfPainJson(
+    `/api/design-nodes/${encodeURIComponent(id)}/status`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    },
+    `PATCH /api/design-nodes/${id}/status`,
+  );
 }
 
 const DEFAULT_API_PORT = "3847";

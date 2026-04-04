@@ -126,11 +126,8 @@ async function runSmoke(port: number, verbose: boolean): Promise<void> {
           .then(() => sendPrompt());
         return;
       }
-      if (typ === "pi_line") {
-        const line = String(j.line ?? "");
-        if (line.length > 0) {
-          doneOk("first Pi JSONL line on stdout (RPC is alive)");
-        }
+      if (typ === "pi_event" || typ === "pi_unparsed_line") {
+        doneOk("first Pi stdout frame after server parse (embedded Pi is alive)");
       }
     });
 

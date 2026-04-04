@@ -68,7 +68,7 @@ await new Promise((resolve, reject) => {
     } else if (buf.length > 0) {
       resolve();
     } else {
-      reject(new Error("No pi_line output in 45s — check keys, OPENAI_BASE_URL, Pi default model"));
+      reject(new Error("No pi_event output in 45s — check keys, OPENAI_BASE_URL, Pi default model"));
     }
   }, 45_000);
 
@@ -88,8 +88,13 @@ await new Promise((resolve, reject) => {
       const s = String(j.data).trim().slice(0, 500);
       if (s) console.error("pi_stderr:", s);
     }
-    if (j.type === "pi_line" && j.line !== undefined && j.line !== null) {
-      const chunk = String(j.line);
+    if (j.type === "pi_event" && j.event !== undefined) {
+      const chunk = `${JSON.stringify(j.event)}\n`;
+      buf += chunk;
+      process.stdout.write(chunk);
+    }
+    if (j.type === "pi_unparsed_line" && j.line != null) {
+      const chunk = `${String(j.line)}\n`;
       buf += chunk;
       process.stdout.write(chunk);
     }
