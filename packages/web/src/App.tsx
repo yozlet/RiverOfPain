@@ -1,19 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DesignNode, DesignTree, GateStatus } from "@riverofpain/shared";
+import type {
+  DesignNode,
+  DesignTree,
+  GateStatus,
+  Issue,
+  IssuesFile,
+} from "@riverofpain/shared";
 import {
   GATE_TRANSITIONS,
   type OrchestratorMode,
 } from "@riverofpain/shared";
 import {
+  diagnosticsWebSocketUrl,
   getConstraints,
   getDesignTree,
   getHealth,
+  getIssues,
   getObjectives,
+  getProjects,
+  getProjectLogTail,
   patchNodeStatus,
   piWebSocketUrl,
+  postActiveProject,
   probeApiReachable,
   putConstraints,
   putDesignTree,
+  putIssues,
   putObjectives,
   waitForApiReachable,
   type WsPrompt,
@@ -21,7 +33,13 @@ import {
 
 const DEV_START_COMMAND = "npm run dev";
 
-type Tab = "objectives" | "constraints" | "design" | "pi";
+type Tab =
+  | "objectives"
+  | "constraints"
+  | "design"
+  | "pi"
+  | "diagnostics"
+  | "issues";
 
 function gateLabel(s: GateStatus): string {
   return s.replace(/_/g, " ");
@@ -77,6 +95,8 @@ function BackendOfflineCallout({ onRetry }: { onRetry: () => void }) {
 export function App() {
   const [tab, setTab] = useState<Tab>("objectives");
   const [projectRoot, setProjectRoot] = useState<string>("");
+  const [projectSwitchingEnabled, setProjectSwitchingEnabled] = useState(false);
+  const [allowlistedProjects, setAllowlistedProjects] = useState<string[]>([]);
   const [objectives, setObjectives] = useState("");
   const [constraints, setConstraints] = useState("");
   const [tree, setTree] = useState<DesignTree | null>(null);
@@ -84,19 +104,35 @@ export function App() {
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [apiReachable, setApiReachable] = useState<boolean | null>(null);
+  const [piLogLines, setPiLogLines] = useState<string[]>([]);
+  const [serverDiagLines, setServerDiagLines] = useState<string[]>([]);
+  const [issues, setIssues] = useState<IssuesFile | null>(null);
+  const [issuesErr, setIssuesErr] = useState<string | null>(null);
+  const [newIssueTitle, setNewIssueTitle] = useState("");
+  const [newIssueBody, setNewIssueBody] = useState("");
+  const [tailRelPath, setTailRelPath] = useState("");
+  const [tailContent, setTailContent] = useState<string | null>(null);
+  const [tailErr, setTailErr] = useState<string | null>(null);
+
+  const appendPiLine = useCallback((line: string) => {
+    setPiLogLines((prev) => [...prev.slice(-400), line]);
+  }, []);
 
   const loadAll = useCallback(async () => {
     setErr(null);
     setApiReachable(null);
     try {
-      const [h, o, c, t] = await Promise.all([
+      const [h, proj, o, c, t] = await Promise.all([
         getHealth(),
+        getProjects(),
         getObjectives(),
         getConstraints(),
         getDesignTree(),
       ]);
       setApiReachable(true);
       setProjectRoot(h.projectRoot);
+      setProjectSwitchingEnabled(proj.projectSwitchingEnabled);
+      setAllowlistedProjects([...proj.allowlistedProjects]);
       setObjectives(o.content);
       setConstraints(c.content);
       setTree(t);
@@ -119,10 +155,57 @@ export function App() {
   }, [loadAll]);
 
   useEffect(() => {
+    if (tab !== "issues" || apiReachable !== true) return;
+    setIssuesErr(null);
+    getIssues()
+      .then(setIssues)
+      .catch((e) => setIssuesErr(String(e)));
+  }, [tab, apiReachable, projectRoot]);
+
+  useEffect(() => {
+    if (tab !== "diagnostics" || apiReachable !== true) return;
+    const url = diagnosticsWebSocketUrl();
+    setServerDiagLines((prev) => [...prev, `[connecting] ${url}`].slice(-400));
+    const ws = new WebSocket(url);
+    ws.onmessage = (ev) => {
+      try {
+        const j = JSON.parse(String(ev.data)) as { type?: string; line?: string };
+        if (j.type === "server_log" && typeof j.line === "string") {
+          setServerDiagLines((prev) => [...prev.slice(-400), j.line!]);
+        }
+      } catch {
+        setServerDiagLines((prev) =>
+          [...prev.slice(-400), String(ev.data)].slice(-400),
+        );
+      }
+    };
+    ws.onerror = () =>
+      setServerDiagLines((prev) => [...prev.slice(-400), "[diagnostics ws error]"]);
+    ws.onclose = () =>
+      setServerDiagLines((prev) => [...prev.slice(-400), "[diagnostics closed]"]);
+    return () => {
+      ws.close();
+    };
+  }, [tab, apiReachable, projectRoot]);
+
+  useEffect(() => {
     if (tree && !selectedId && tree.nodes[0]) {
       setSelectedId(tree.nodes[0].id);
     }
   }, [tree, selectedId]);
+
+  const switchActiveProject = async (nextRoot: string) => {
+    if (nextRoot === projectRoot) return;
+    setSaveMsg(null);
+    setErr(null);
+    try {
+      await postActiveProject(nextRoot);
+      setSaveMsg("Switched active project");
+      await loadAll();
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
 
   const selected = useMemo(() => {
     if (!tree || !selectedId) return null;
@@ -218,7 +301,23 @@ export function App() {
           {projectRoot ? (
             <>
               {" "}
-              · project <code>{projectRoot}</code>
+              · project{" "}
+              {projectSwitchingEnabled && allowlistedProjects.length > 0 ? (
+                <select
+                  aria-label="Active project"
+                  value={projectRoot}
+                  onChange={(e) => void switchActiveProject(e.target.value)}
+                  className="project-select"
+                >
+                  {allowlistedProjects.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <code>{projectRoot}</code>
+              )}
             </>
           ) : null}
         </p>
@@ -231,6 +330,8 @@ export function App() {
             ["constraints", "Constraints"],
             ["design", "Design tree"],
             ["pi", "Pi session"],
+            ["diagnostics", "Diagnostics"],
+            ["issues", "Issues"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -256,7 +357,7 @@ export function App() {
           <h2>Prioritized objectives</h2>
           <p className="meta">
             Desired outcomes for the product; edits persist to the repo root
-            (dogfood: O5). Reorder only when strategy changes.
+            (Same practice on the tool). Reorder only when strategy changes.
           </p>
           <textarea
             className="doc"
@@ -398,7 +499,241 @@ export function App() {
           selectedNodeId={selectedId}
           apiReachable={apiReachable}
           onRetryLoadAll={loadAll}
+          onPiLine={appendPiLine}
         />
+      ) : null}
+
+      {tab === "diagnostics" ? (
+        <div className="panel">
+          <h2>Diagnostics</h2>
+          <p className="meta">
+            <strong>Server</strong> lines come from the API process (
+            <code>console.error</code> forwarding and the diagnostics WebSocket).
+            <strong> Pi</strong> lines mirror the Pi session stream from this page
+            load (open <strong>Pi session</strong> to generate output). Scoped{" "}
+            <strong>log tail</strong> reads a file path relative to the active
+            project root (for example <code>packages/server/npm-debug.log</code>).
+          </p>
+          <div className="detail-grid">
+            <div>
+              <h3 style={{ fontSize: "0.9rem" }}>Server</h3>
+              <div className="pi-log">{serverDiagLines.join("\n")}</div>
+            </div>
+            <div>
+              <h3 style={{ fontSize: "0.9rem" }}>Pi (this session)</h3>
+              <div className="pi-log">{piLogLines.join("\n")}</div>
+            </div>
+          </div>
+          <div style={{ marginTop: "1rem" }}>
+            <label className="meta">Tail file (relative to project root)</label>
+            <div className="row" style={{ marginTop: "0.35rem" }}>
+              <input
+                type="text"
+                style={{ flex: 1, minWidth: "12rem" }}
+                value={tailRelPath}
+                onChange={(e) => setTailRelPath(e.target.value)}
+                placeholder="e.g. logs/build.txt"
+              />
+              <button
+                type="button"
+                className="secondary"
+                disabled={apiReachable !== true || !tailRelPath.trim()}
+                onClick={() => {
+                  setTailErr(null);
+                  setTailContent(null);
+                  getProjectLogTail(tailRelPath.trim())
+                    .then((r) => setTailContent(r.content))
+                    .catch((e) => setTailErr(String(e)));
+                }}
+              >
+                Fetch tail
+              </button>
+            </div>
+            {tailErr ? <p className="status err">{tailErr}</p> : null}
+            {tailContent != null ? (
+              <pre className="pi-log" style={{ marginTop: "0.5rem" }}>
+                {tailContent}
+              </pre>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {tab === "issues" ? (
+        <IssuesPanel
+          apiReachable={apiReachable}
+          issues={issues}
+          issuesErr={issuesErr}
+          newIssueTitle={newIssueTitle}
+          newIssueBody={newIssueBody}
+          onNewTitle={setNewIssueTitle}
+          onNewBody={setNewIssueBody}
+          onReload={() => {
+            setIssuesErr(null);
+            getIssues()
+              .then(setIssues)
+              .catch((e) => setIssuesErr(String(e)));
+          }}
+          onSave={async (next: IssuesFile) => {
+            setIssuesErr(null);
+            await putIssues(next);
+            setIssues(next);
+            setSaveMsg("Issues saved to .riverofpain/issues.json");
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function IssuesPanel({
+  apiReachable,
+  issues,
+  issuesErr,
+  newIssueTitle,
+  newIssueBody,
+  onNewTitle,
+  onNewBody,
+  onReload,
+  onSave,
+}: {
+  apiReachable: boolean | null;
+  issues: IssuesFile | null;
+  issuesErr: string | null;
+  newIssueTitle: string;
+  newIssueBody: string;
+  onNewTitle: (s: string) => void;
+  onNewBody: (s: string) => void;
+  onReload: () => void;
+  onSave: (data: IssuesFile) => Promise<void>;
+}) {
+  const list = issues?.issues ?? [];
+
+  const setStatus = async (id: string, status: Issue["status"]) => {
+    if (!issues) return;
+    const next: IssuesFile = {
+      issues: issues.issues.map((i) =>
+        i.id === id ? { ...i, status } : i,
+      ),
+    };
+    await onSave(next);
+  };
+
+  const addIssue = async () => {
+    const title = newIssueTitle.trim();
+    if (!title) return;
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const next: IssuesFile = {
+      issues: [
+        ...list,
+        {
+          id,
+          title,
+          bodyMarkdown: newIssueBody,
+          status: "open",
+          createdAt,
+        },
+      ],
+    };
+    await onSave(next);
+    onNewTitle("");
+    onNewBody("");
+  };
+
+  const removeIssue = async (id: string) => {
+    if (!issues) return;
+    await onSave({ issues: issues.issues.filter((i) => i.id !== id) });
+  };
+
+  return (
+    <div className="panel">
+      <h2>Issues</h2>
+      <p className="meta">
+        Per-project backlog in <code>.riverofpain/issues.json</code> (separate
+        from the design tree).
+      </p>
+      {apiReachable !== true ? (
+        <p className="meta">Connect to the API to load issues.</p>
+      ) : null}
+      {issuesErr ? <p className="status err">{issuesErr}</p> : null}
+      {issues ? (
+        <>
+          <div className="toolbar">
+            <button type="button" className="secondary" onClick={onReload}>
+              Reload
+            </button>
+          </div>
+          <ul className="issues-list">
+            {list.map((i) => (
+              <li key={i.id} className="issues-list-item">
+                <div className="issues-list-head">
+                  <strong>{i.title}</strong>
+                  <span className={`issue-status issue-status-${i.status}`}>
+                    {i.status}
+                  </span>
+                </div>
+                {i.bodyMarkdown ? (
+                  <pre className="issues-body">{i.bodyMarkdown}</pre>
+                ) : null}
+                <div className="toolbar" style={{ marginTop: "0.35rem" }}>
+                  {i.status === "open" ? (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => void setStatus(i.id, "done")}
+                    >
+                      Mark done
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => void setStatus(i.id, "open")}
+                    >
+                      Reopen
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => void removeIssue(i.id)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <h3 style={{ marginTop: "1rem", fontSize: "0.95rem" }}>New issue</h3>
+          <label className="meta">Title</label>
+          <input
+            type="text"
+            style={{ width: "100%", marginBottom: "0.35rem" }}
+            value={newIssueTitle}
+            onChange={(e) => onNewTitle(e.target.value)}
+          />
+          <label className="meta">Body (Markdown)</label>
+          <textarea
+            className="doc"
+            style={{ minHeight: 80 }}
+            value={newIssueBody}
+            onChange={(e) => onNewBody(e.target.value)}
+            spellCheck={false}
+          />
+          <div className="toolbar">
+            <button
+              type="button"
+              className="primary"
+              disabled={!newIssueTitle.trim()}
+              onClick={() => void addIssue()}
+            >
+              Add issue
+            </button>
+          </div>
+        </>
+      ) : apiReachable === true && !issuesErr ? (
+        <p className="meta">Loading…</p>
       ) : null}
     </div>
   );
@@ -408,10 +743,12 @@ function PiPanel({
   selectedNodeId,
   apiReachable,
   onRetryLoadAll,
+  onPiLine,
 }: {
   selectedNodeId: string | null;
   apiReachable: boolean | null;
   onRetryLoadAll: () => void | Promise<void>;
+  onPiLine?: (line: string) => void;
 }) {
   const [log, setLog] = useState<string[]>([]);
   const [connected, setConnected] = useState(false);
@@ -421,9 +758,13 @@ function PiPanel({
   );
   const wsRef = useRef<WebSocket | null>(null);
 
-  const append = useCallback((line: string) => {
-    setLog((prev) => [...prev.slice(-400), line]);
-  }, []);
+  const append = useCallback(
+    (line: string) => {
+      setLog((prev) => [...prev.slice(-400), line]);
+      onPiLine?.(line);
+    },
+    [onPiLine],
+  );
 
   const connect = useCallback(() => {
     wsRef.current?.close();

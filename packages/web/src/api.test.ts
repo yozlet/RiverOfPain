@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { piWebSocketUrl, probeApiReachable, waitForApiReachable } from "./api";
+import {
+  diagnosticsWebSocketUrl,
+  piWebSocketUrl,
+  probeApiReachable,
+  waitForApiReachable,
+} from "./api";
 
 describe("probeApiReachable", () => {
   beforeEach(() => {
@@ -65,5 +70,13 @@ describe("waitForApiReachable", () => {
 describe("piWebSocketUrl", () => {
   it("in dev/test uses loopback API port (bypasses Vite WS proxy)", () => {
     expect(piWebSocketUrl()).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\/ws\/pi$/);
+  });
+});
+
+describe("diagnosticsWebSocketUrl", () => {
+  it("targets diagnostics path on API port in dev", () => {
+    expect(diagnosticsWebSocketUrl()).toMatch(
+      /^ws:\/\/127\.0\.0\.1:\d+\/ws\/diagnostics$/,
+    );
   });
 });

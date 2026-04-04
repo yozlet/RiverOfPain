@@ -12,8 +12,19 @@
 
 2. **`SANDBOX_MODE=workspace` (dogfood / dev)**  
    - Pi’s `cwd` is the **repository root** (RiverOfPain itself).  
-   - **Use when**: developing RiverOfPain on itself (O5) or when you accept weaker filesystem isolation.  
+   - **Use when**: **Same practice on the tool** (steering this product with its own O&C) or when you accept weaker filesystem isolation. Prefer a **working clone** rather than the checkout that is simultaneously running the API server.  
    - Still satisfies **C-isolation** in the letter “managed sandbox root” = repo root as declared root, not `$HOME`.
+
+## Apply-back from `copy` sandboxes (design)
+
+`copy` mode deliberately omits `.git` and keeps Pi off the host working tree. To reconcile edits back into a real repository:
+
+1. **Diff-oriented workflow:** From the temp sandbox path (shown in the Pi session stream as `[sandbox] cwd=…`), generate a patch (e.g. `diff -ruN` against a fresh export, or Pi/`git`-style patch if the tool writes one). Apply with `git apply` or `patch -p1` from the **real** repo root, then run tests.
+2. **Manual promotion:** Copy changed files selectively from the sandbox into the repo (respecting `node_modules`, generated artifacts, and secrets).
+3. **Future automation:** A dedicated **`apply-back`** command could copy only tracked-like paths from the session cwd to `projectRoot`, optionally behind a confirmation step in the UI — not implemented in v1; this section documents intent and safe manual steps.
+4. **Alternative:** Use `SANDBOX_MODE=workspace` on a **clone** so Pi always edits a git checkout; then apply-back is ordinary `git commit`.
+
+Until apply-back is automated, prefer **workspace on a clone** for **Test-led** work that needs version control.
 
 ## Future (not v1)
 
@@ -23,7 +34,7 @@ Apple’s **Containerization** framework (WWDC 2025, [*Meet Containerization*](h
 
 **Relevant properties for RiverOfPain:**
 
-- **Isolation model:** Each container runs in its **own lightweight Linux VM** (not a single shared “big VM” for all containers), with sub-second startup, **per-container IP**, and **per-container directory sharing** (only the container that mounts a path sees it) — aligned with **O3** / **C-isolation**.
+- **Isolation model:** Each container runs in its **own lightweight Linux VM** (not a single shared “big VM” for all containers), with sub-second startup, **per-container IP**, and **per-container directory sharing** (only the container that mounts a path sees it) — aligned with **Bounded execution** / **C-isolation**.
 - **Images:** OCI-compatible pulls (e.g. `container image pull alpine:latest`, `container run -t -i alpine:latest sh` as shown in the session).
 - **Integration caveat:** Containers are **Linux userlands**. Today Pi is typically run as a **host macOS** Node process. A future **`SANDBOX_MODE=containerization`** (or similar) would mean running **Node + Pi inside a Linux image** (e.g. arm64 Linux), mounting only the workspace into that environment — not a trivial swap for `spawn('pi', …)` on the host, but a strong candidate when you want **first-party, Mac-native** container infrastructure instead of Docker/Podman.
 
@@ -40,6 +51,8 @@ Apple’s **Containerization** framework (WWDC 2025, [*Meet Containerization*](h
 |----------|--------|---------|
 | `SANDBOX_MODE` | `copy` \| `workspace` | See above |
 | `RIVEROFPAIN_PROJECT_ROOT` | absolute path | Repo root (default: auto-detect from server cwd) |
+| `RIVEROFPAIN_PROJECT_ALLOWLIST` | comma-separated absolute paths | When set, UI may switch among these roots; see root README |
+| `RIVEROFPAIN_ACTIVE_PROJECT_STORE` | absolute path to JSON file | Optional override for persisted active project when using allowlist |
 | `OPENAI_API_KEY` | string | Passed through to Pi when using OpenAI / OpenAI-compatible providers |
 | `OPENAI_BASE_URL` | URL | Optional; custom base URL for OpenAI-compatible APIs (same convention as the OpenAI Node SDK); passed through to Pi |
 

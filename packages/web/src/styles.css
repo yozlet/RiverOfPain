@@ -303,3 +303,54 @@ input[type="text"] {
   background: var(--bg);
   color: var(--text);
 }
+
+.project-select {
+  max-width: min(100%, 42rem);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.72rem;
+  vertical-align: middle;
+}
+
+.issues-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+}
+
+.issues-list-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.issues-list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.issue-status {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.issue-status-open {
+  color: var(--warn);
+}
+
+.issue-status-done {
+  color: var(--ok);
+}
+
+.issues-body {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow: auto;
+  font-family: "JetBrains Mono", monospace;
+}

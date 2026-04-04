@@ -65,6 +65,15 @@ describe("App design evolution in-product hints (O5 / steering copy)", () => {
         if (url.includes("/api/health")) {
           return Promise.resolve(json({ ok: true, projectRoot: "/proj" }));
         }
+        if (url.includes("/api/projects")) {
+          return Promise.resolve(
+            json({
+              activeProjectRoot: "/proj",
+              allowlistedProjects: [],
+              projectSwitchingEnabled: false,
+            }),
+          );
+        }
         if (url.includes("/api/objectives")) {
           return Promise.resolve(json({ content: "# obj" }));
         }

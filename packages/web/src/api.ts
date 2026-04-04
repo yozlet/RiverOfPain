@@ -1,4 +1,15 @@
-import type { DesignTree, GateStatus, OrchestratorMode } from "@riverofpain/shared";
+import type {
+  DesignTree,
+  GateStatus,
+  IssuesFile,
+  OrchestratorMode,
+} from "@riverofpain/shared";
+
+export type ProjectsResponse = {
+  activeProjectRoot: string;
+  allowlistedProjects: string[];
+  projectSwitchingEnabled: boolean;
+};
 
 export async function getHealth(): Promise<{ ok: boolean; projectRoot: string }> {
   const r = await fetch("/api/health");
@@ -31,6 +42,27 @@ export async function waitForApiReachable(opts?: {
     await new Promise((r) => setTimeout(r, intervalMs));
   }
   return false;
+}
+
+export async function getProjects(): Promise<ProjectsResponse> {
+  const r = await fetch("/api/projects");
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function postActiveProject(
+  projectRoot: string,
+): Promise<{ ok: boolean; projectRoot: string }> {
+  const r = await fetch("/api/active-project", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ projectRoot }),
+  });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error((j as { error?: string }).error ?? (await r.text()));
+  }
+  return r.json();
 }
 
 export async function getObjectives(): Promise<{ content: string }> {
@@ -78,6 +110,38 @@ export async function putDesignTree(tree: DesignTree): Promise<void> {
   if (!r.ok) throw new Error(await r.text());
 }
 
+export async function getIssues(): Promise<IssuesFile> {
+  const r = await fetch("/api/issues");
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function putIssues(data: IssuesFile): Promise<void> {
+  const r = await fetch("/api/issues", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error((j as { error?: string }).error ?? (await r.text()));
+  }
+}
+
+export async function getProjectLogTail(
+  relPath: string,
+  maxBytes?: number,
+): Promise<{ path: string; content: string }> {
+  const q = new URLSearchParams({ path: relPath });
+  if (maxBytes != null) q.set("maxBytes", String(maxBytes));
+  const r = await fetch(`/api/project-log-tail?${q}`);
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error((j as { error?: string }).error ?? (await r.text()));
+  }
+  return r.json();
+}
+
 export async function patchNodeStatus(
   id: string,
   status: GateStatus,
@@ -95,15 +159,23 @@ export async function patchNodeStatus(
 
 const DEFAULT_API_PORT = "3847";
 
+function apiWebSocketBase(): string {
+  if (import.meta.env.DEV) {
+    const port = import.meta.env.VITE_API_PORT ?? DEFAULT_API_PORT;
+    return `ws://127.0.0.1:${port}`;
+  }
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${proto}//${window.location.host}`;
+}
+
 export function piWebSocketUrl(): string {
   // In dev, connect straight to the API port. Vite’s HTTP proxy works well for fetch;
   // WebSocket upgrades through the dev proxy are brittle (Host/Origin, timing).
-  if (import.meta.env.DEV) {
-    const port = import.meta.env.VITE_API_PORT ?? DEFAULT_API_PORT;
-    return `ws://127.0.0.1:${port}/ws/pi`;
-  }
-  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${proto}//${window.location.host}/ws/pi`;
+  return `${apiWebSocketBase()}/ws/pi`;
+}
+
+export function diagnosticsWebSocketUrl(): string {
+  return `${apiWebSocketBase()}/ws/diagnostics`;
 }
 
 export type WsPrompt = {

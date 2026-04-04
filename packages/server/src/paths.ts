@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-function hasProjectMarker(dir: string): boolean {
+/** True if `dir` looks like a RiverOfPain project (O&C files at root). */
+export function projectHasOcFiles(dir: string): boolean {
   return (
     fs.existsSync(path.join(dir, "OBJECTIVES.md")) ||
     fs.existsSync(path.join(dir, "OUTCOMES.md"))
@@ -14,12 +15,12 @@ function hasProjectMarker(dir: string): boolean {
 /** Resolve monorepo / RiverOfPain project root (contains OBJECTIVES.md or legacy OUTCOMES.md). */
 export function resolveProjectRoot(): string {
   const env = process.env.RIVEROFPAIN_PROJECT_ROOT;
-  if (env && hasProjectMarker(path.resolve(env))) {
+  if (env && projectHasOcFiles(path.resolve(env))) {
     return path.resolve(env);
   }
   let dir = path.resolve(__dirname, "../../..");
   for (let i = 0; i < 8; i++) {
-    if (hasProjectMarker(dir)) return dir;
+    if (projectHasOcFiles(dir)) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) break;
     dir = parent;
@@ -41,4 +42,8 @@ export function stateDir(root: string): string {
 
 export function designTreePath(root: string): string {
   return path.join(stateDir(root), "design-tree.json");
+}
+
+export function issuesPath(root: string): string {
+  return path.join(stateDir(root), "issues.json");
 }

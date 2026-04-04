@@ -14,3 +14,12 @@ export {
   type PatchNodeStatus,
   type OrchestratorMode,
 } from "./schema.js";
+
+export {
+  issueStatusSchema,
+  issueSchema,
+  issuesFileSchema,
+  type IssueStatus,
+  type Issue,
+  type IssuesFile,
+} from "./issues.js";

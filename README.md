@@ -42,17 +42,40 @@ Serve the web `packages/web/dist` with any static host, or open via `vite previe
 | `SANDBOX_MODE` | Behavior |
 |----------------|----------|
 | `copy` (default) | Copy project (excluding `node_modules`, `.git`, `.riverofpain`, …) into a temp dir under `os.tmpdir()/riverofpain-sandboxes/<key>/<id>/` (not under the repo — `fs.cpSync` cannot copy into a descendant of the source). Pi `cwd` is the copy. |
-| `workspace` | Pi `cwd` = project root — use for **dogfood** on this repo (O5). See [`docs/SANDBOX.md`](docs/SANDBOX.md). |
+| `workspace` | Pi `cwd` = project root — use for **dogfood** / **Same practice** on a real checkout (prefer a **working clone**, not the live server tree). See [`docs/SANDBOX.md`](docs/SANDBOX.md). |
 
 Optional: `PI_EXECUTABLE` — custom command (e.g. full path to `pi`). Default: `npx -y @mariozechner/pi-coding-agent --mode rpc` (do not insert a bare `--` before `--mode`; Pi rejects it).
 
 Optional: `RIVEROFPAIN_PROJECT_ROOT` — absolute path to repo root (must contain `OBJECTIVES.md` or legacy `OUTCOMES.md`).
 
-## Dogfood (self-hosting O&C)
+Optional: `RIVEROFPAIN_PROJECT_ALLOWLIST` — comma-separated **absolute** paths to additional RiverOfPain project roots. When set, the web UI can **switch the active project** without restarting the server; the last choice is stored under `~/.riverofpain/active-project.json` (override with `RIVEROFPAIN_ACTIVE_PROJECT_STORE`). Paths must not contain commas. See **Multi-project** below.
 
-1. Set `SANDBOX_MODE=workspace` so Pi edits this checkout.
-2. Use the **Objectives** and **Constraints** tabs; saves write `OBJECTIVES.md` / `CONSTRAINTS.md` in the project root.
-3. **Evolve the design tree** with Pi (see **Design tree evolution** below), advance **Design tree** gates, then use **Pi session** **implement** on **ready_for_impl** nodes when you want TDD coding.
+## Dogfood (Same practice on the tool)
+
+Use RiverOfPain to steer work on **RiverOfPain** (or any repo) with the same O&C + design-tree discipline as for other projects ([`OBJECTIVES.md`](OBJECTIVES.md) **Same practice**).
+
+**Recommended: separate clone + workspace mode** — Keep the checkout that runs the UI/API stable. Point the app at a **second clone** of the repo and let Pi edit that tree with real `git` and tests.
+
+1. **Clone** the repository to a working directory (for example `~/src/RiverOfPain-work`).
+2. **Start the stack** with:
+   - `RIVEROFPAIN_PROJECT_ROOT` = that clone’s absolute path (or include it in `RIVEROFPAIN_PROJECT_ALLOWLIST` and select it in the UI).
+   - `SANDBOX_MODE=workspace` so Pi’s cwd is that clone (not a throwaway copy without `.git`).
+3. Use **Objectives**, **Constraints**, **Design tree**, and **Pi session** as usual; saves go to the **active** project root.
+4. Run **`npm test`** / **`npm run build`** from the clone in a terminal when verifying changes.
+
+**Not recommended:** aiming `SANDBOX_MODE=workspace` at the **same** checkout that is executing the live server can cause confusing hot-edit/reload behavior. Prefer a dedicated working clone.
+
+**Sandbox default (`SANDBOX_MODE=copy`):** fine for throwaway exploration; the copy omits `.git`. For TDD and commits on a real repo, use `workspace` on a clone or see **Apply-back** in [`docs/SANDBOX.md`](docs/SANDBOX.md).
+
+## Multi-project
+
+- **Without** `RIVEROFPAIN_PROJECT_ALLOWLIST`: single project per server process (switch by changing `RIVEROFPAIN_PROJECT_ROOT` and restarting), or run **multiple dev stacks** on different `PORT` / `VITE_API_PORT` values if you want several browsers open at once.
+- **With** `RIVEROFPAIN_PROJECT_ALLOWLIST`: the header shows a **project picker**; switching reloads O&C, design tree, and issues from the newly active root. **Boundaries:** only listed paths are allowed (not arbitrary filesystem browse).
+
+## Diagnostics and issues
+
+- **Diagnostics** tab: server log lines (including forwarded `console.error` from the API process) over `/ws/diagnostics`, plus the latest **Pi session** stream lines when you have used **Pi session** in this page load. Optional **log tail** fetches the last bytes of a file **under the active project root** via `/api/project-log-tail` (for example build or test logs).
+- **Issues** tab: file-backed list stored at `.riverofpain/issues.json` in the active project (separate from the design tree).
 
 ## Design tree evolution
 

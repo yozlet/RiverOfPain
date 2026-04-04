@@ -39,6 +39,11 @@ export default defineConfig({
         ws: true,
         changeOrigin: true,
       },
+      "/ws/diagnostics": {
+        target: apiWs,
+        ws: true,
+        changeOrigin: true,
+      },
     },
   },
 });

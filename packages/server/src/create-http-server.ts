@@ -9,10 +9,22 @@ import { z } from "zod";
 import {
   canTransitionTo,
   designTreeSchema,
+  issuesFileSchema,
   orchestratorModeSchema,
   patchNodeStatusSchema,
 } from "@riverofpain/shared";
+import {
+  installConsoleErrorForward,
+  onServerDiagnosticLine,
+} from "./diagnostic-bus.js";
+import { loadProjectEnv } from "./load-env.js";
+import {
+  loadIssues,
+  readTailUnderRoot,
+  saveIssues,
+} from "./issues-store.js";
 import { objectivesPath, constraintsPath } from "./paths.js";
+import type { ProjectContext } from "./project-context.js";
 import {
   loadDesignTree,
   saveDesignTree,
@@ -44,18 +56,44 @@ const wsPromptSchema = z.object({
  * Build HTTP + WebSocket server for RiverOfPain (does not call listen).
  * Set `RIVEROFPAIN_WS_STUB=1` in tests to skip spawning Pi.
  */
-export function createRiverOfPainHttpServer(projectRoot: string): http.Server {
+export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
+  installConsoleErrorForward();
+
   const app = express();
   app.use(cors({ origin: true }));
   app.use(express.json({ limit: "2mb" }));
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, projectRoot });
+    res.json({ ok: true, projectRoot: ctx.getProjectRoot() });
+  });
+
+  app.get("/api/projects", (_req, res) => {
+    const allowlistedProjects = [...ctx.listAllowlistedRoots()];
+    res.json({
+      activeProjectRoot: ctx.getProjectRoot(),
+      allowlistedProjects,
+      projectSwitchingEnabled: ctx.projectSwitchingEnabled(),
+    });
+  });
+
+  app.post("/api/active-project", (req, res) => {
+    const body = z.object({ projectRoot: z.string().min(1) }).safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.flatten() });
+      return;
+    }
+    const result = ctx.setActiveProjectRoot(body.data.projectRoot);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    loadProjectEnv(ctx.getProjectRoot());
+    res.json({ ok: true, projectRoot: ctx.getProjectRoot() });
   });
 
   app.get("/api/objectives", (_req, res) => {
     try {
-      const content = readObjectivesMarkdown(projectRoot);
+      const content = readObjectivesMarkdown(ctx.getProjectRoot());
       res.json({ content });
     } catch (e) {
       res.status(500).json({
@@ -70,13 +108,13 @@ export function createRiverOfPainHttpServer(projectRoot: string): http.Server {
       res.status(400).json({ error: body.error.flatten() });
       return;
     }
-    fs.writeFileSync(objectivesPath(projectRoot), body.data.content, "utf8");
+    fs.writeFileSync(objectivesPath(ctx.getProjectRoot()), body.data.content, "utf8");
     res.json({ ok: true });
   });
 
   app.get("/api/constraints", (_req, res) => {
     try {
-      const content = fs.readFileSync(constraintsPath(projectRoot), "utf8");
+      const content = fs.readFileSync(constraintsPath(ctx.getProjectRoot()), "utf8");
       res.json({ content });
     } catch (e) {
       res.status(500).json({
@@ -91,13 +129,13 @@ export function createRiverOfPainHttpServer(projectRoot: string): http.Server {
       res.status(400).json({ error: body.error.flatten() });
       return;
     }
-    fs.writeFileSync(constraintsPath(projectRoot), body.data.content, "utf8");
+    fs.writeFileSync(constraintsPath(ctx.getProjectRoot()), body.data.content, "utf8");
     res.json({ ok: true });
   });
 
   app.get("/api/design-tree", (_req, res) => {
     try {
-      const tree = loadDesignTree(projectRoot);
+      const tree = loadDesignTree(ctx.getProjectRoot());
       res.json(tree);
     } catch (e) {
       res.status(500).json({
@@ -113,7 +151,7 @@ export function createRiverOfPainHttpServer(projectRoot: string): http.Server {
       return;
     }
     try {
-      saveDesignTree(projectRoot, parsed.data);
+      saveDesignTree(ctx.getProjectRoot(), parsed.data);
       res.json({ ok: true });
     } catch (e) {
       res.status(500).json({
@@ -129,7 +167,7 @@ export function createRiverOfPainHttpServer(projectRoot: string): http.Server {
       res.status(400).json({ error: body.error.flatten() });
       return;
     }
-    const tree = loadDesignTree(projectRoot);
+    const tree = loadDesignTree(ctx.getProjectRoot());
     const node = getNodeById(tree, id);
     if (!node) {
       res.status(404).json({ error: "Node not found" });
@@ -142,25 +180,90 @@ export function createRiverOfPainHttpServer(projectRoot: string): http.Server {
       return;
     }
     node.status = body.data.status;
-    saveDesignTree(projectRoot, tree);
+    saveDesignTree(ctx.getProjectRoot(), tree);
     res.json({ ok: true, node });
   });
 
+  app.get("/api/issues", (_req, res) => {
+    try {
+      res.json(loadIssues(ctx.getProjectRoot()));
+    } catch (e) {
+      res.status(500).json({
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  });
+
+  app.put("/api/issues", (req, res) => {
+    const parsed = issuesFileSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+    try {
+      saveIssues(ctx.getProjectRoot(), parsed.data);
+      res.json({ ok: true });
+    } catch (e) {
+      res.status(500).json({
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  });
+
+  app.get("/api/project-log-tail", (req, res) => {
+    const rel = typeof req.query.path === "string" ? req.query.path : "";
+    if (!rel || rel.includes("..")) {
+      res.status(400).json({ error: "Missing or invalid path query" });
+      return;
+    }
+    const maxRaw = req.query.maxBytes;
+    const maxBytes =
+      typeof maxRaw === "string" && /^\d+$/.test(maxRaw)
+        ? Math.min(Number(maxRaw), 512 * 1024)
+        : 16_384;
+    const tail = readTailUnderRoot(ctx.getProjectRoot(), rel, maxBytes);
+    if (!tail.ok) {
+      res.status(400).json({ error: tail.error });
+      return;
+    }
+    res.json({ path: rel, content: tail.content });
+  });
+
   const httpServer = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  const wssPi = new WebSocketServer({ noServer: true });
+  const wssDiag = new WebSocketServer({ noServer: true });
 
   httpServer.on("upgrade", (req, socket, head) => {
     const url = req.url ?? "";
     if (url.startsWith("/ws/pi")) {
-      wss.handleUpgrade(req, socket, head, (ws) => {
-        wss.emit("connection", ws, req);
+      wssPi.handleUpgrade(req, socket, head, (ws) => {
+        wssPi.emit("connection", ws, req);
+      });
+    } else if (url.startsWith("/ws/diagnostics")) {
+      wssDiag.handleUpgrade(req, socket, head, (ws) => {
+        wssDiag.emit("connection", ws, req);
       });
     } else {
       socket.destroy();
     }
   });
 
-  wss.on("connection", (ws: WebSocket) => {
+  wssDiag.on("connection", (ws: WebSocket) => {
+    const sendLine = (line: string) => {
+      if (ws.readyState === ws.OPEN) {
+        ws.send(JSON.stringify({ type: "server_log", line }));
+      }
+    };
+    sendLine(
+      `[RiverOfPain] diagnostics connected (active project: ${ctx.getProjectRoot()})`,
+    );
+    const off = onServerDiagnosticLine(sendLine);
+    ws.on("close", () => {
+      off();
+    });
+  });
+
+  wssPi.on("connection", (ws: WebSocket) => {
     const send = (obj: unknown) => {
       if (ws.readyState === ws.OPEN) {
         ws.send(JSON.stringify(obj));
@@ -172,7 +275,7 @@ export function createRiverOfPainHttpServer(projectRoot: string): http.Server {
         type: "sandbox",
         sessionId: "stub",
         mode: "workspace",
-        cwd: projectRoot,
+        cwd: ctx.getProjectRoot(),
       });
       ws.on("message", (data) => {
         let raw: unknown;
@@ -198,7 +301,7 @@ export function createRiverOfPainHttpServer(projectRoot: string): http.Server {
 
     let session: PiRpcSession | null = null;
 
-    session = new PiRpcSession(projectRoot, (ev) => {
+    session = new PiRpcSession(ctx.getProjectRoot(), (ev) => {
       send(ev);
     });
     session.start();
@@ -223,9 +326,12 @@ export function createRiverOfPainHttpServer(projectRoot: string): http.Server {
       }
 
       const { message, orchestratorMode, designNodeId } = parsed.data;
-      const tree = loadDesignTree(projectRoot);
-      const objectivesMd = readObjectivesMarkdown(projectRoot);
-      const constraintsMd = fs.readFileSync(constraintsPath(projectRoot), "utf8");
+      const tree = loadDesignTree(ctx.getProjectRoot());
+      const objectivesMd = readObjectivesMarkdown(ctx.getProjectRoot());
+      const constraintsMd = fs.readFileSync(
+        constraintsPath(ctx.getProjectRoot()),
+        "utf8",
+      );
 
       if (orchestratorMode === "implement") {
         const nid = designNodeId ?? null;
