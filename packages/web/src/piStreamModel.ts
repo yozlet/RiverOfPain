@@ -137,6 +137,14 @@ export function reducePiEvent(state: PiStreamState, event: unknown): PiStreamSta
   }
 
   switch (t) {
+    /* Pi JSONL RPC ack forwarded as pi_event (prompt id is not in browser RPC pending set). */
+    case "response": {
+      if (e.success === true) return state;
+      return pushBlock(state, {
+        kind: "log",
+        text: `[${String(e.command ?? "rpc")}] ${String(e.error ?? "failed")}`,
+      });
+    }
     case "message_start": {
       const msg = e.message;
       if (msg && typeof msg === "object") {
@@ -151,7 +159,8 @@ export function reducePiEvent(state: PiStreamState, event: unknown): PiStreamSta
           return pushBlock(state, { kind: "assistant", text: "" });
         }
       }
-      return pushBlock(state, { kind: "log", text: formatPiEventLine(event) });
+      /* Lifecycle only — no transcript line (diagnostics still mirror via piEventToDiagnosticLine). */
+      return state;
     }
     case "message_update": {
       const ame = e.assistantMessageEvent;
@@ -188,37 +197,17 @@ export function reducePiEvent(state: PiStreamState, event: unknown): PiStreamSta
         isError: Boolean(e.isError),
       }));
     case "queue_update":
-      return pushBlock(state, {
-        kind: "log",
-        text: `[queue] steering=${JSON.stringify(e.steering ?? [])} followUp=${JSON.stringify(e.followUp ?? [])}`,
-      });
     case "compaction_start":
-      return pushBlock(state, {
-        kind: "log",
-        text: `[compaction_start] ${String(e.reason ?? "")}`,
-      });
     case "compaction_end":
-      return pushBlock(state, {
-        kind: "log",
-        text: `[compaction_end] aborted=${String(e.aborted)} willRetry=${String(e.willRetry)}`,
-      });
     case "auto_retry_start":
-      return pushBlock(state, {
-        kind: "log",
-        text: `[auto_retry_start] ${String(e.attempt)}/${String(e.maxAttempts)} ${String(e.errorMessage ?? "")}`,
-      });
     case "auto_retry_end":
-      return pushBlock(state, {
-        kind: "log",
-        text: `[auto_retry_end] success=${String(e.success)}`,
-      });
+      return state;
     case "extension_error":
       return pushBlock(state, {
         kind: "log",
         text: `[extension_error] ${String(e.extensionPath ?? "")}: ${formatExtensionError(e.error)}`,
       });
     case "agent_end":
-      return pushBlock(state, { kind: "log", text: "[agent_end]" });
     case "agent_start":
     case "turn_start":
     case "turn_end":

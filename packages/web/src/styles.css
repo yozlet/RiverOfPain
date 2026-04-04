@@ -191,6 +191,45 @@ button.primary:disabled {
   cursor: not-allowed;
 }
 
+button.primary.pi-send-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* Disabled primary buttons are dimmed globally; keep the working state readable. */
+button.primary.pi-send-btn[aria-busy="true"]:disabled {
+  opacity: 1;
+  cursor: wait;
+}
+
+.pi-send-spinner {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  vertical-align: middle;
+  border: 2.5px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: pi-send-spin 0.65s linear infinite;
+}
+
+@keyframes pi-send-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pi-send-spinner {
+    animation: none;
+    border-color: rgba(255, 255, 255, 0.45);
+    border-top-color: #fff;
+  }
+}
+
 button.secondary {
   font-family: inherit;
   font-size: 0.85rem;
@@ -372,11 +411,14 @@ button.secondary {
 
 /* Pi session: chat-first column */
 .panel.pi-session-panel {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* Scroll the whole Pi tab when setup + transcript floor + composer exceed the main area
+     (body/main stay viewport-sized; this panel is the scroll container). */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .pi-session-help {
@@ -403,7 +445,7 @@ button.secondary {
 }
 
 .pi-session-chat-column {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -412,8 +454,10 @@ button.secondary {
 }
 
 .pi-session-stream-viewport {
-  flex: 1;
-  min-height: 12rem;
+  flex: 1 1 0;
+  /* Floor so the transcript stays usable when setup chrome uses most of the tab;
+     scroll .pi-session-panel if this + composer do not all fit. */
+  min-height: max(14rem, 30vh);
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -680,12 +724,19 @@ button.secondary {
   background: #1f1515;
 }
 
-.pi-stream-tool-head {
+.pi-stream-tool-summary {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.35rem 0.6rem;
-  margin-bottom: 0.35rem;
+  cursor: pointer;
+  list-style-position: outside;
+}
+
+.pi-stream-tool-body {
+  margin-top: 0.35rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--border);
 }
 
 .pi-stream-tool-name {

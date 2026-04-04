@@ -88,6 +88,55 @@ describe("piStreamModel", () => {
     expect(s.blocks[0].kind === "log" && s.blocks[0].text).toBe("[open]");
   });
 
+  it("drops successful Pi RPC response acks (prompt / model RPC mirror as pi_event)", () => {
+    const s = reducePiEvent(initialPiStreamState, {
+      type: "response",
+      id: "rp-1",
+      command: "prompt",
+      success: true,
+    });
+    expect(s.blocks).toHaveLength(0);
+  });
+
+  it("surfaces failed Pi RPC response acks as a log line", () => {
+    const s = reducePiEvent(initialPiStreamState, {
+      type: "response",
+      command: "prompt",
+      success: false,
+      error: "boom",
+    });
+    const log = s.blocks.find((b) => b.kind === "log");
+    expect(log && log.kind === "log" && log.text).toBe("[prompt] boom");
+  });
+
+  it("does not add log blocks for Pi lifecycle events (stream stays human-facing)", () => {
+    let s = initialPiStreamState;
+    s = reducePiEvent(s, { type: "agent_start" });
+    s = reducePiEvent(s, { type: "agent_end" });
+    s = reducePiEvent(s, { type: "turn_start" });
+    s = reducePiEvent(s, { type: "turn_end" });
+    s = reducePiEvent(s, { type: "message_end", message: { role: "assistant" } });
+    s = reducePiEvent(s, {
+      type: "message_start",
+      message: { role: "system", content: [] },
+    });
+    s = reducePiEvent(s, { type: "queue_update", steering: [], followUp: [] });
+    s = reducePiEvent(s, { type: "compaction_start", reason: "x" });
+    s = reducePiEvent(s, {
+      type: "compaction_end",
+      aborted: false,
+      willRetry: false,
+    });
+    s = reducePiEvent(s, {
+      type: "auto_retry_start",
+      attempt: 1,
+      maxAttempts: 3,
+      errorMessage: "e",
+    });
+    s = reducePiEvent(s, { type: "auto_retry_end", success: true });
+    expect(s.blocks.filter((b) => b.kind === "log")).toHaveLength(0);
+  });
+
   it("piEventToDiagnosticLine skips high-frequency deltas", () => {
     expect(
       piEventToDiagnosticLine({

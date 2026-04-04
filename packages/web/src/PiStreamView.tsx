@@ -77,20 +77,22 @@ export function PiStreamView({
               b.outputText ||
               (b.phase === "running" ? "…" : "(no output)");
             return (
-              <div
+              <details
                 key={b.id}
                 className={`pi-stream-block pi-stream-tool${b.isError ? " pi-stream-tool--error" : ""}`}
               >
-                <div className="pi-stream-tool-head">
+                <summary className="pi-stream-tool-summary">
                   <span className="pi-stream-tool-name">{b.toolName}</span>
                   <span className="pi-stream-tool-phase">
                     {b.phase === "running" ? "running" : "done"}
                   </span>
                   <code className="pi-stream-tool-id">{b.toolCallId}</code>
+                </summary>
+                <div className="pi-stream-tool-body">
+                  <pre className="pi-stream-tool-args">{argsStr}</pre>
+                  <pre className="pi-stream-tool-out">{out}</pre>
                 </div>
-                <pre className="pi-stream-tool-args">{argsStr}</pre>
-                <pre className="pi-stream-tool-out">{out}</pre>
-              </div>
+              </details>
             );
           }
           default:

@@ -38,6 +38,7 @@ import {
 import { ErrorBanner } from "./ErrorBanner";
 import { PiComposerTextarea } from "./PiComposerTextarea";
 import { PiStreamViewport } from "./PiStreamViewport";
+import { piEventIndicatesTurnComplete } from "./piSessionEvents";
 import {
   appendLogLine,
   initialPiStreamState,
@@ -847,6 +848,7 @@ function PiPanel({
   const [modelActionsError, setModelActionsError] =
     useState<UserFacingError | null>(null);
   const [sendSeq, setSendSeq] = useState(0);
+  const [piWorking, setPiWorking] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const rpcPendingRef = useRef(
     new Map<
@@ -968,6 +970,7 @@ function PiPanel({
       }
       rpcPendingRef.current.clear();
       setConnected(false);
+      setPiWorking(false);
       appendLog("[closed]");
     };
     ws.onerror = () => appendLog("[ws error]");
@@ -991,6 +994,7 @@ function PiPanel({
         if (j.type === "pi_event") {
           const ev = (j as { event?: unknown }).event;
           setPiStream((prev) => reducePiEvent(prev, ev));
+          if (piEventIndicatesTurnComplete(ev)) setPiWorking(false);
           const diag = piEventToDiagnosticLine(ev);
           if (diag) onPiLine?.(diag);
         } else if (j.type === "pi_unparsed_line") {
@@ -1005,8 +1009,10 @@ function PiPanel({
           );
         } else if (j.type === "error") {
           appendLog(`[error] ${String(j.message)}`);
+          setPiWorking(false);
         } else if (j.type === "stub_ack") {
           appendLog(`[stub] prompt accepted (test mode only)`);
+          setPiWorking(false);
         } else {
           appendLog(JSON.stringify(j));
         }
@@ -1042,11 +1048,11 @@ function PiPanel({
           : null,
     };
     ws.send(JSON.stringify(payload));
-    appendLog(`[sent] mode=${mode} node=${selectedNodeId ?? "—"}`);
+    setPiWorking(true);
     setSendSeq((n) => n + 1);
   };
 
-  const canSend = connected && message.trim().length > 0;
+  const canSend = connected && message.trim().length > 0 && !piWorking;
 
   return (
     <div className="panel pi-session-panel">
@@ -1198,11 +1204,19 @@ function PiPanel({
           <div className="toolbar">
             <button
               type="button"
-              className="primary"
+              className="primary pi-send-btn"
               onClick={sendPrompt}
               disabled={!canSend}
+              aria-busy={piWorking}
             >
-              Send to Pi
+              {piWorking ? (
+                <>
+                  <span className="pi-send-spinner" aria-hidden />
+                  Working…
+                </>
+              ) : (
+                "Send to Pi"
+              )}
             </button>
           </div>
         </div>
