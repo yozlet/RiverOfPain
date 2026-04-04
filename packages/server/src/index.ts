@@ -1,8 +1,11 @@
 import { createRiverOfPainHttpServer } from "./create-http-server.js";
+import { loadProjectEnv } from "./load-env.js";
 import { resolveProjectRoot } from "./paths.js";
 
-const PORT = Number(process.env.PORT ?? 3847);
 const projectRoot = resolveProjectRoot();
+loadProjectEnv(projectRoot);
+
+const PORT = Number(process.env.PORT ?? 3847);
 
 const server = createRiverOfPainHttpServer(projectRoot);
 

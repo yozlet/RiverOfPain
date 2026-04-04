@@ -18,7 +18,7 @@ function piCommand(): { cmd: string; args: string[] } {
   }
   return {
     cmd: "npx",
-    args: ["-y", "@mariozechner/pi-coding-agent", "--", "--mode", "rpc"],
+    args: ["-y", "@mariozechner/pi-coding-agent", "--mode", "rpc"],
   };
 }
 

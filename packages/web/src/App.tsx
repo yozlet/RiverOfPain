@@ -511,7 +511,8 @@ function PiPanel({
           <p className="meta">
             WebSocket opens a Pi RPC subprocess with sandbox cwd (see{" "}
             <code>SANDBOX_MODE</code>). Requires API keys in the server environment
-            (e.g. <code>ANTHROPIC_API_KEY</code>).
+            (e.g. <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>,{" "}
+            <code>OPENAI_BASE_URL</code> for a custom OpenAI-compatible endpoint).
           </p>
           <p className="meta">
             <strong>Design evolution:</strong> use <strong>decompose</strong> or{" "}

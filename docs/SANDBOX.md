@@ -6,7 +6,7 @@
 
 1. **`SANDBOX_MODE=copy` (default)**  
    - Before each Pi session, the backend copies the **project root** into `os.tmpdir()/riverofpain-sandboxes/<projectKey>/<sessionId>/` (excluding `node_modules`, `.git`, `.riverofpain`, `dist`, `build` to keep copies fast). The copy **cannot** live under the project root: Node’s `fs.cpSync` rejects “copy directory into its own subdirectory.”  
-   - Pi is spawned with `cwd` = that directory.  
+   - Pi is spawned with `cwd` = that directory. A root **`.env`** file is **included** in the copy so tools that read `.env` from `cwd` still see it; the server also loads `.env` at startup and passes matching keys through `process.env` to Pi.  
    - **Git / credentials**: the copy **excludes `.git`** in v1; Pi operates on a plain tree. Reconcile changes manually or via future “apply patch back” workflow. This avoids leaking host credentials into the sandbox.  
    - **Trade-off**: No `git push` from inside sandbox without a later enhancement.
 
@@ -40,8 +40,11 @@ Apple’s **Containerization** framework (WWDC 2025, [*Meet Containerization*](h
 |----------|--------|---------|
 | `SANDBOX_MODE` | `copy` \| `workspace` | See above |
 | `RIVEROFPAIN_PROJECT_ROOT` | absolute path | Repo root (default: auto-detect from server cwd) |
+| `OPENAI_API_KEY` | string | Passed through to Pi when using OpenAI / OpenAI-compatible providers |
+| `OPENAI_BASE_URL` | URL | Optional; custom base URL for OpenAI-compatible APIs (same convention as the OpenAI Node SDK); passed through to Pi |
 
 ## Credential story
 
 - v1: **No** automatic injection of SSH keys or `.git` into copy sandboxes.  
-- For `workspace` mode, the user’s normal git credentials apply—documented risk for local dev only.
+- For `workspace` mode, the user’s normal git credentials apply—documented risk for local dev only.  
+- **`.env` in copy mode:** API keys from `.env` end up in the child process environment (via server startup) and/or as a file inside the temp sandbox directory. Treat copy sandboxes like any other location that briefly holds secrets on disk.

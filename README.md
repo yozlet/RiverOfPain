@@ -5,7 +5,7 @@ Objective-driven **Pi** coding agent with a **local web UI**. Prioritized goals 
 ## Prerequisites
 
 - Node.js 20+
-- An LLM API key in the environment the **server** sees (e.g. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, depending on your Pi provider).
+- An LLM API key in the environment the **server** sees (e.g. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, depending on your Pi provider). For an **OpenAI-compatible** HTTP API with a custom host, set **`OPENAI_BASE_URL`** (and your key in `OPENAI_API_KEY`); Pi’s OpenAI client picks this up from the environment. Optional: copy [`.env.example`](.env.example) to **`.env`** in the repo root — the server loads `.env` at startup (before binding the port) and Pi inherits those variables; `.env` is gitignored.
 - Pi CLI available — either install [`@mariozechner/pi-coding-agent`](https://www.npmjs.com/package/@mariozechner/pi-coding-agent) globally (`pi` on `PATH`) or rely on `npx` (default).
 
 ## Install & dev
@@ -44,7 +44,7 @@ Serve the web `packages/web/dist` with any static host, or open via `vite previe
 | `copy` (default) | Copy project (excluding `node_modules`, `.git`, `.riverofpain`, …) into a temp dir under `os.tmpdir()/riverofpain-sandboxes/<key>/<id>/` (not under the repo — `fs.cpSync` cannot copy into a descendant of the source). Pi `cwd` is the copy. |
 | `workspace` | Pi `cwd` = project root — use for **dogfood** on this repo (O5). See [`docs/SANDBOX.md`](docs/SANDBOX.md). |
 
-Optional: `PI_EXECUTABLE` — custom command (e.g. full path to `pi`). Default: `npx -y @mariozechner/pi-coding-agent -- --mode rpc`.
+Optional: `PI_EXECUTABLE` — custom command (e.g. full path to `pi`). Default: `npx -y @mariozechner/pi-coding-agent --mode rpc` (do not insert a bare `--` before `--mode`; Pi rejects it).
 
 Optional: `RIVEROFPAIN_PROJECT_ROOT` — absolute path to repo root (must contain `OBJECTIVES.md` or legacy `OUTCOMES.md`).
 
