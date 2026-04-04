@@ -1,3 +1,4 @@
+import { PiAssistantMarkdown } from "./PiAssistantMarkdown";
 import type { PiStreamBlock } from "./piStreamModel";
 
 function safeJsonPreview(value: unknown, maxLen = 2000): string {
@@ -53,7 +54,9 @@ export function PiStreamView({
             return (
               <div key={b.id} className="pi-stream-block pi-stream-assistant">
                 <span className="pi-stream-label">Pi</span>
-                <div className="pi-stream-assistant-body">{b.text}</div>
+                <div className="pi-stream-assistant-body">
+                  <PiAssistantMarkdown text={b.text} />
+                </div>
               </div>
             );
           case "thinking":
