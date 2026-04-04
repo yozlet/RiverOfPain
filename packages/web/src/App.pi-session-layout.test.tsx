@@ -98,6 +98,9 @@ describe("App Pi session chat-first layout", () => {
       ).toBeInTheDocument();
     });
     expect(screen.getByLabelText("Message to Pi")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /send to pi/i }),
+    ).toBeInTheDocument();
     expect(screen.getByText("How Pi session works")).toBeInTheDocument();
     const help = screen.getByText("How Pi session works").closest("details");
     expect(help).not.toBeNull();
