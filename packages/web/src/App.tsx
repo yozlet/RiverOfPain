@@ -39,7 +39,10 @@ import {
 import { ErrorBanner } from "./ErrorBanner";
 import { PiComposerTextarea } from "./PiComposerTextarea";
 import { PiStreamViewport } from "./PiStreamViewport";
-import { piEventClearsPiWorking } from "./piSessionEvents";
+import {
+  piEventClearsPiWorking,
+  piEventIsAbortFailure,
+} from "./piSessionEvents";
 import {
   appendLogLine,
   initialPiStreamState,
@@ -49,7 +52,7 @@ import {
 } from "./piStreamModel";
 import {
   normalizeUnknownError,
-  type UserFacingError,
+  UserFacingError,
 } from "./user-facing-error";
 
 const DEV_START_COMMAND = "npm run dev";
@@ -824,6 +827,21 @@ function IssuesPanel({
   );
 }
 
+function piOrchestratorModeSummary(mode: OrchestratorMode): string {
+  switch (mode) {
+    case "raw":
+      return "Raw";
+    case "decompose":
+      return "Decompose";
+    case "refine":
+      return "Refine";
+    case "implement":
+      return "Implement";
+    default:
+      return mode;
+  }
+}
+
 function PiPanel({
   selectedNodeId,
   apiReachable,
@@ -850,6 +868,8 @@ function PiPanel({
     useState<UserFacingError | null>(null);
   const [sendSeq, setSendSeq] = useState(0);
   const [piWorking, setPiWorking] = useState(false);
+  const [piStopPending, setPiStopPending] = useState(false);
+  const [abortError, setAbortError] = useState<UserFacingError | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const rpcPendingRef = useRef(
     new Map<
@@ -972,6 +992,7 @@ function PiPanel({
       rpcPendingRef.current.clear();
       setConnected(false);
       setPiWorking(false);
+      setPiStopPending(false);
       appendLog("[closed]");
     };
     ws.onerror = () => appendLog("[ws error]");
@@ -994,8 +1015,26 @@ function PiPanel({
         }
         if (j.type === "pi_event") {
           const ev = (j as { event?: unknown }).event;
+          if (piEventIsAbortFailure(ev)) {
+            const e = ev as { error?: unknown };
+            const cause =
+              typeof e.error === "string" && e.error.trim()
+                ? e.error.trim()
+                : "Pi reported stop failed";
+            setAbortError(
+              new UserFacingError(
+                `Stop (abort) failed: ${cause}`,
+                "Could not stop Pi",
+                "Try Stop again, click Reconnect if the session is stuck, or wait for the run to finish on its own.",
+                { operation: "Pi abort", cause },
+              ),
+            );
+          }
           setPiStream((prev) => reducePiEvent(prev, ev));
-          if (piEventClearsPiWorking(ev)) setPiWorking(false);
+          if (piEventClearsPiWorking(ev)) {
+            setPiWorking(false);
+            setPiStopPending(false);
+          }
           const diag = piEventToDiagnosticLine(ev);
           if (diag) onPiLine?.(diag);
         } else if (j.type === "pi_unparsed_line") {
@@ -1011,9 +1050,11 @@ function PiPanel({
         } else if (j.type === "error") {
           appendLog(`[error] ${String(j.message)}`);
           setPiWorking(false);
+          setPiStopPending(false);
         } else if (j.type === "stub_ack") {
           appendLog(`[stub] prompt accepted (test mode only)`);
           setPiWorking(false);
+          setPiStopPending(false);
         } else {
           appendLog(JSON.stringify(j));
         }
@@ -1049,6 +1090,8 @@ function PiPanel({
           : null,
     };
     ws.send(JSON.stringify(payload));
+    setAbortError(null);
+    setPiStopPending(false);
     setPiWorking(true);
     setSendSeq((n) => n + 1);
   };
@@ -1056,12 +1099,14 @@ function PiPanel({
   const sendAbort = () => {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    setAbortError(null);
+    setPiStopPending(true);
     const payload: WsAbort = { type: "abort" };
     ws.send(JSON.stringify(payload));
   };
 
   const canSend = connected && message.trim().length > 0 && !piWorking;
-  const canStop = connected && piWorking;
+  const canStop = connected && piWorking && !piStopPending;
 
   return (
     <div className="panel pi-session-panel">
@@ -1105,95 +1150,132 @@ function PiPanel({
           </p>
         </details>
       ) : null}
-      <div className="pi-session-setup">
-      <div className="row">
-        <span className="meta">
-          {connected ? "connected" : "disconnected"}
-        </span>
-        <button
-          type="button"
-          className="secondary"
-          onClick={connect}
-          disabled={apiReachable !== true}
-          title={
-            apiReachable !== true
-              ? "Start the API server first (see notice above)"
-              : undefined
-          }
-        >
-          Reconnect
-        </button>
-      </div>
-      <h3 style={{ marginTop: "0.75rem", fontSize: "0.9rem" }}>Model</h3>
-      <p className="meta" style={{ marginBottom: "0.35rem" }}>
-        Current: {currentModelSummary || (connected ? "…" : "—")}
-      </p>
-      <ErrorBanner error={modelActionsError} variant="compact" />
-      <div className="row" style={{ alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-        <label className="meta" htmlFor="rop-pi-model-select">
-          Pi model
-        </label>
-        <select
-          id="rop-pi-model-select"
-          value={modelSelectValue}
-          onChange={(e) => setModelSelectValue(e.target.value)}
-          disabled={!connected || modelsLoading || modelList.length === 0}
-          style={{ minWidth: "12rem", flex: "1 1 10rem" }}
-        >
-          {modelList.length === 0 ? (
-            <option value="">
-              {modelsLoading ? "Loading…" : "No models (check models.json / keys)"}
-            </option>
-          ) : (
-            <>
-              <option value="">Select a model…</option>
-              {modelList.map((m) => (
-                <option key={piModelOptionValue(m)} value={piModelOptionValue(m)}>
-                  {m.name} ({String(m.provider)}/{m.id})
+      {apiReachable === true ? (
+        <ErrorBanner error={modelActionsError} variant="compact" />
+      ) : null}
+      <details className="pi-session-setup">
+        <summary className="pi-session-setup-summary">
+          <span
+            className={`pi-session-setup-conn${connected ? " pi-session-setup-conn--on" : ""}`}
+          >
+            {connected ? "Connected" : "Disconnected"}
+          </span>
+          <button
+            type="button"
+            className="secondary pi-session-setup-reconnect"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              connect();
+            }}
+            disabled={apiReachable !== true}
+            title={
+              apiReachable !== true
+                ? "Start the API server first (see notice above)"
+                : undefined
+            }
+          >
+            Reconnect
+          </button>
+          <span className="pi-session-setup-sep meta" aria-hidden>
+            ·
+          </span>
+          <span className="pi-session-setup-model meta" title={currentModelSummary}>
+            {currentModelSummary || (connected ? "Model…" : "—")}
+          </span>
+          <span className="pi-session-setup-sep meta" aria-hidden>
+            ·
+          </span>
+          <span className="pi-session-setup-mode meta">
+            {piOrchestratorModeSummary(mode)}
+          </span>
+          <span className="pi-session-setup-sep meta" aria-hidden>
+            ·
+          </span>
+          <code className="pi-session-setup-node">{selectedNodeId ?? "—"}</code>
+          <span className="pi-session-setup-expand-hint meta">
+            Session & model — click to change
+          </span>
+        </summary>
+        <div className="pi-session-setup-body">
+          <h3 style={{ marginTop: 0, fontSize: "0.9rem" }}>Model</h3>
+          <p className="meta" style={{ marginBottom: "0.35rem" }}>
+            Current: {currentModelSummary || (connected ? "…" : "—")}
+          </p>
+          <div
+            className="row"
+            style={{ alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}
+          >
+            <label className="meta" htmlFor="rop-pi-model-select">
+              Pi model
+            </label>
+            <select
+              id="rop-pi-model-select"
+              value={modelSelectValue}
+              onChange={(e) => setModelSelectValue(e.target.value)}
+              disabled={!connected || modelsLoading || modelList.length === 0}
+              style={{ minWidth: "12rem", flex: "1 1 10rem" }}
+            >
+              {modelList.length === 0 ? (
+                <option value="">
+                  {modelsLoading
+                    ? "Loading…"
+                    : "No models (check models.json / keys)"}
                 </option>
-              ))}
-            </>
-          )}
-        </select>
-        <button
-          type="button"
-          className="secondary"
-          disabled={!connected || modelsLoading}
-          onClick={() => void refreshPiModels()}
-        >
-          Refresh list
-        </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={
-            !connected ||
-            !modelSelectValue ||
-            applyModelBusy ||
-            modelsLoading
-          }
-          onClick={() => void applySelectedModel()}
-        >
-          Use selected model
-        </button>
-      </div>
-      <div className="row">
-        <label className="meta">Orchestrator mode</label>
-        <select
-          value={mode}
-          onChange={(e) => setMode(e.target.value as OrchestratorMode)}
-        >
-          <option value="raw">raw (message only)</option>
-          <option value="decompose">decompose</option>
-          <option value="refine">refine</option>
-          <option value="implement">implement (needs ready_for_impl)</option>
-        </select>
-      </div>
-      <div className="row">
-        <label className="meta">Uses selected design node from Design tab</label>
-        <code>{selectedNodeId ?? "none"}</code>
-      </div>
-      </div>
+              ) : (
+                <>
+                  <option value="">Select a model…</option>
+                  {modelList.map((m) => (
+                    <option
+                      key={piModelOptionValue(m)}
+                      value={piModelOptionValue(m)}
+                    >
+                      {m.name} ({String(m.provider)}/{m.id})
+                    </option>
+                  ))}
+                </>
+              )}
+            </select>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!connected || modelsLoading}
+              onClick={() => void refreshPiModels()}
+            >
+              Refresh list
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={
+                !connected ||
+                !modelSelectValue ||
+                applyModelBusy ||
+                modelsLoading
+              }
+              onClick={() => void applySelectedModel()}
+            >
+              Use selected model
+            </button>
+          </div>
+          <div className="row">
+            <label className="meta">Orchestrator mode</label>
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value as OrchestratorMode)}
+            >
+              <option value="raw">raw (message only)</option>
+              <option value="decompose">decompose</option>
+              <option value="refine">refine</option>
+              <option value="implement">implement (needs ready_for_impl)</option>
+            </select>
+          </div>
+          <div className="row">
+            <label className="meta">Uses selected design node from Design tab</label>
+            <code>{selectedNodeId ?? "none"}</code>
+          </div>
+        </div>
+      </details>
       <div className="pi-session-chat-column">
         <PiStreamViewport blocks={piStream.blocks} sendSeq={sendSeq} />
         <div className="pi-session-composer">
@@ -1210,6 +1292,7 @@ function PiPanel({
             <kbd>Shift</kbd>+<kbd>Enter</kbd> to send · <kbd>Enter</kbd> for a new
             line · <strong>Stop</strong> aborts the current Pi run
           </p>
+          <ErrorBanner error={abortError} variant="compact" />
           <div className="toolbar">
             {piWorking ? (
               <button
@@ -1217,9 +1300,10 @@ function PiPanel({
                 className="secondary pi-stop-btn"
                 onClick={sendAbort}
                 disabled={!canStop}
-                aria-label="Stop Pi"
+                aria-busy={piStopPending}
+                aria-label={piStopPending ? "Stopping Pi" : "Stop Pi"}
               >
-                Stop
+                {piStopPending ? "Stopping…" : "Stop"}
               </button>
             ) : (
               <button

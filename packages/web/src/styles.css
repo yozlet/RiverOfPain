@@ -417,8 +417,74 @@ button.secondary.pi-stop-btn:disabled {
   margin-bottom: 0.35rem;
 }
 
-.pi-session-setup {
+details.pi-session-setup {
   flex-shrink: 0;
+  margin-top: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.4rem 0.55rem;
+  background: var(--surface);
+}
+
+.pi-session-setup-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.pi-session-setup-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pi-session-setup-conn {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pi-session-setup-conn--on {
+  color: var(--ok);
+}
+
+button.pi-session-setup-reconnect {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.78rem;
+}
+
+.pi-session-setup-sep {
+  user-select: none;
+  opacity: 0.65;
+}
+
+.pi-session-setup-model {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi-session-setup-node {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.pi-session-setup-expand-hint {
+  flex: 1 1 100%;
+  font-size: 0.72rem;
+}
+
+details.pi-session-setup[open] .pi-session-setup-expand-hint {
+  display: none;
+}
+
+.pi-session-setup-body {
+  padding-top: 0.65rem;
+  margin-top: 0.45rem;
+  border-top: 1px solid var(--border);
 }
 
 .pi-session-chat-column {

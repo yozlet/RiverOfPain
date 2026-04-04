@@ -102,5 +102,10 @@ describe("App Pi session chat-first layout", () => {
     const help = screen.getByText("How Pi session works").closest("details");
     expect(help).not.toBeNull();
     expect(help).not.toHaveAttribute("open");
+
+    const setup = document.querySelector("details.pi-session-setup");
+    expect(setup).not.toBeNull();
+    expect(setup).not.toHaveAttribute("open");
+    expect(screen.getByText(/Session & model/)).toBeInTheDocument();
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   piEventClearsPiWorking,
   piEventIndicatesTurnComplete,
+  piEventIsAbortFailure,
 } from "./piSessionEvents";
 
 describe("piEventIndicatesTurnComplete", () => {
@@ -69,6 +70,33 @@ describe("piEventClearsPiWorking", () => {
         type: "response",
         command: "prompt",
         success: true,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("piEventIsAbortFailure", () => {
+  it("is true only for abort response with success false", () => {
+    expect(
+      piEventIsAbortFailure({
+        type: "response",
+        command: "abort",
+        success: false,
+        error: "nope",
+      }),
+    ).toBe(true);
+    expect(
+      piEventIsAbortFailure({
+        type: "response",
+        command: "abort",
+        success: true,
+      }),
+    ).toBe(false);
+    expect(
+      piEventIsAbortFailure({
+        type: "response",
+        command: "prompt",
+        success: false,
       }),
     ).toBe(false);
   });

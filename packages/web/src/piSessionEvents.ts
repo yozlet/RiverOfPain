@@ -22,3 +22,14 @@ export function piEventClearsPiWorking(event: unknown): boolean {
   const e = event as Record<string, unknown>;
   return e.type === "response" && e.command === "abort";
 }
+
+/** Abort RPC returned `success: false` (show ErrorBanner; still clears working state). */
+export function piEventIsAbortFailure(event: unknown): boolean {
+  if (event === null || typeof event !== "object") return false;
+  const e = event as Record<string, unknown>;
+  return (
+    e.type === "response" &&
+    e.command === "abort" &&
+    e.success === false
+  );
+}
