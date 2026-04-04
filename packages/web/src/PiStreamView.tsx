@@ -10,17 +10,29 @@ function safeJsonPreview(value: unknown, maxLen = 2000): string {
   }
 }
 
-export function PiStreamView({ blocks }: { blocks: PiStreamBlock[] }) {
+export type PiStreamLayout = "standalone" | "embedded";
+
+export function PiStreamView({
+  blocks,
+  layout = "standalone",
+}: {
+  blocks: PiStreamBlock[];
+  /** `embedded`: parent provides scroll + chrome (Pi session viewport). */
+  layout?: PiStreamLayout;
+}) {
+  const rootClass =
+    layout === "embedded" ? "pi-stream pi-stream--embedded" : "pi-stream";
+
   if (blocks.length === 0) {
     return (
-      <div className="pi-stream pi-stream--empty meta">
+      <div className={`${rootClass} pi-stream--empty meta`}>
         Stream output appears here when Pi responds.
       </div>
     );
   }
 
   return (
-    <div className="pi-stream">
+    <div className={rootClass}>
       {blocks.map((b) => {
         switch (b.kind) {
           case "log":

@@ -31,6 +31,24 @@ body {
   max-width: 1200px;
   margin: 0 auto;
   padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.app-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-main-grow {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 header {
@@ -352,6 +370,65 @@ button.secondary {
   word-break: break-word;
 }
 
+/* Pi session: chat-first column */
+.panel.pi-session-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pi-session-help {
+  margin-bottom: 0.5rem;
+}
+
+.pi-session-help summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+  list-style-position: outside;
+}
+
+.pi-session-help summary:hover {
+  color: var(--text);
+}
+
+.pi-session-help[open] summary {
+  margin-bottom: 0.35rem;
+}
+
+.pi-session-setup {
+  flex-shrink: 0;
+}
+
+.pi-session-chat-column {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.pi-session-stream-viewport {
+  flex: 1;
+  min-height: 12rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.pi-session-composer {
+  flex-shrink: 0;
+}
+
+.pi-session-composer-hint {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
 /* Pi session: structured stream (assistant text, tools, system log) */
 .pi-stream {
   background: var(--bg);
@@ -364,6 +441,20 @@ button.secondary {
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+}
+
+.pi-stream--embedded {
+  max-height: none;
+  min-height: min-content;
+  overflow: visible;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.pi-stream--embedded.pi-stream--empty {
+  min-height: 10rem;
+  justify-content: center;
 }
 
 .pi-stream--empty {
@@ -520,6 +611,15 @@ input[type="text"] {
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
+}
+
+kbd {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.78em;
+  padding: 0.06rem 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
 }
 
 .project-select {

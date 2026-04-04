@@ -36,7 +36,8 @@ import {
   type WsPrompt,
 } from "./api";
 import { ErrorBanner } from "./ErrorBanner";
-import { PiStreamView } from "./PiStreamView";
+import { PiComposerTextarea } from "./PiComposerTextarea";
+import { PiStreamViewport } from "./PiStreamViewport";
 import {
   appendLogLine,
   initialPiStreamState,
@@ -396,6 +397,7 @@ export function App() {
       <ErrorBanner error={err} />
       {saveMsg ? <p className="status ok">{saveMsg}</p> : null}
 
+      <main className="app-main">
       {tab === "objectives" ? (
         <div className="panel">
           <h2>Prioritized objectives</h2>
@@ -539,12 +541,14 @@ export function App() {
       ) : null}
 
       {tab === "pi" ? (
-        <PiPanel
-          selectedNodeId={selectedId}
-          apiReachable={apiReachable}
-          onRetryLoadAll={loadAll}
-          onPiLine={appendPiLine}
-        />
+        <div className="app-main-grow">
+          <PiPanel
+            selectedNodeId={selectedId}
+            apiReachable={apiReachable}
+            onRetryLoadAll={loadAll}
+            onPiLine={appendPiLine}
+          />
+        </div>
       ) : null}
 
       {tab === "diagnostics" ? (
@@ -648,6 +652,7 @@ export function App() {
           }}
         />
       ) : null}
+      </main>
     </div>
   );
 }
@@ -841,6 +846,7 @@ function PiPanel({
   const [applyModelBusy, setApplyModelBusy] = useState(false);
   const [modelActionsError, setModelActionsError] =
     useState<UserFacingError | null>(null);
+  const [sendSeq, setSendSeq] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
   const rpcPendingRef = useRef(
     new Map<
@@ -1037,10 +1043,13 @@ function PiPanel({
     };
     ws.send(JSON.stringify(payload));
     appendLog(`[sent] mode=${mode} node=${selectedNodeId ?? "—"}`);
+    setSendSeq((n) => n + 1);
   };
 
+  const canSend = connected && message.trim().length > 0;
+
   return (
-    <div className="panel">
+    <div className="panel pi-session-panel">
       <h2>Pi session</h2>
       {apiReachable === false ? (
         <p className="meta" style={{ marginBottom: "0.75rem" }}>
@@ -1058,7 +1067,8 @@ function PiPanel({
         </p>
       ) : null}
       {apiReachable === true ? (
-        <>
+        <details className="pi-session-help">
+          <summary>How Pi session works</summary>
           <p className="meta">
             WebSocket connects to Pi in the API process (embedded library by default;
             see <code>docs/PI_LLM.md</code>) with sandbox cwd (see{" "}
@@ -1078,8 +1088,9 @@ function PiPanel({
             <strong>Save tree</strong> there or edit{" "}
             <code>.riverofpain/design-tree.json</code>.
           </p>
-        </>
+        </details>
       ) : null}
+      <div className="pi-session-setup">
       <div className="row">
         <span className="meta">
           {connected ? "connected" : "disconnected"}
@@ -1167,25 +1178,35 @@ function PiPanel({
         <label className="meta">Uses selected design node from Design tab</label>
         <code>{selectedNodeId ?? "none"}</code>
       </div>
-      <textarea
-        className="doc"
-        style={{ minHeight: 100 }}
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-        spellCheck={false}
-      />
-      <div className="toolbar">
-        <button
-          type="button"
-          className="primary"
-          onClick={sendPrompt}
-          disabled={!connected}
-        >
-          Send to Pi
-        </button>
       </div>
-      <h3 style={{ marginTop: "1rem", fontSize: "0.9rem" }}>Stream</h3>
-      <PiStreamView blocks={piStream.blocks} />
+      <div className="pi-session-chat-column">
+        <PiStreamViewport blocks={piStream.blocks} sendSeq={sendSeq} />
+        <div className="pi-session-composer">
+          <PiComposerTextarea
+            className="doc"
+            style={{ minHeight: 100, maxHeight: 220, resize: "vertical" }}
+            value={message}
+            onChange={setMessage}
+            onShiftEnterSend={sendPrompt}
+            canSend={canSend}
+            spellCheck={false}
+          />
+          <p className="meta pi-session-composer-hint">
+            <kbd>Shift</kbd>+<kbd>Enter</kbd> to send · <kbd>Enter</kbd> for a new
+            line
+          </p>
+          <div className="toolbar">
+            <button
+              type="button"
+              className="primary"
+              onClick={sendPrompt}
+              disabled={!canSend}
+            >
+              Send to Pi
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
