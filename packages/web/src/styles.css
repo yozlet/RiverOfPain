@@ -352,6 +352,157 @@ button.secondary {
   word-break: break-word;
 }
 
+/* Pi session: structured stream (assistant text, tools, system log) */
+.pi-stream {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  min-height: 200px;
+  max-height: 420px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pi-stream--empty {
+  color: var(--muted);
+  font-size: 0.85rem;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.pi-stream-block {
+  margin: 0;
+}
+
+.pi-stream-label {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+
+.pi-stream-log {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.68rem;
+  color: var(--muted);
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pi-stream-user {
+  align-self: flex-end;
+  max-width: 92%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px 10px 4px 10px;
+  padding: 0.5rem 0.65rem;
+}
+
+.pi-stream-user-body {
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pi-stream-assistant {
+  align-self: stretch;
+  border-left: 3px solid var(--accent-dim);
+  padding-left: 0.65rem;
+}
+
+.pi-stream-assistant-body {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pi-stream-thinking {
+  font-size: 0.78rem;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 0.35rem 0.5rem;
+  color: var(--muted);
+}
+
+.pi-stream-thinking summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pi-stream-thinking-body {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.68rem;
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pi-stream-tool {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.68rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+}
+
+.pi-stream-tool--error {
+  border-color: var(--accent-dim);
+  background: #1f1515;
+}
+
+.pi-stream-tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+  margin-bottom: 0.35rem;
+}
+
+.pi-stream-tool-name {
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.pi-stream-tool-phase {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.pi-stream-tool-id {
+  font-size: 0.62rem;
+  color: var(--muted);
+}
+
+.pi-stream-tool-args,
+.pi-stream-tool-out {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.pi-stream-tool-args {
+  color: var(--muted);
+  font-size: 0.64rem;
+}
+
+.pi-stream-tool-out {
+  color: var(--text);
+}
+
 .row {
   display: flex;
   gap: 0.5rem;

@@ -35,8 +35,15 @@ import {
   type WsPiRpc,
   type WsPrompt,
 } from "./api";
-import { formatPiEventLine } from "./formatPiEventLine";
 import { ErrorBanner } from "./ErrorBanner";
+import { PiStreamView } from "./PiStreamView";
+import {
+  appendLogLine,
+  initialPiStreamState,
+  piEventToDiagnosticLine,
+  reducePiEvent,
+  type PiStreamState,
+} from "./piStreamModel";
 import {
   normalizeUnknownError,
   type UserFacingError,
@@ -821,7 +828,7 @@ function PiPanel({
   onRetryLoadAll: () => void | Promise<void>;
   onPiLine?: (line: string) => void;
 }) {
-  const [log, setLog] = useState<string[]>([]);
+  const [piStream, setPiStream] = useState<PiStreamState>(initialPiStreamState);
   const [connected, setConnected] = useState(false);
   const [mode, setMode] = useState<OrchestratorMode>("raw");
   const [message, setMessage] = useState(
@@ -845,9 +852,9 @@ function PiPanel({
     >(),
   );
 
-  const append = useCallback(
+  const appendLog = useCallback(
     (line: string) => {
-      setLog((prev) => [...prev.slice(-400), line]);
+      setPiStream((prev) => appendLogLine(prev, line));
       onPiLine?.(line);
     },
     [onPiLine],
@@ -942,12 +949,12 @@ function PiPanel({
   const connect = useCallback(() => {
     wsRef.current?.close();
     const url = piWebSocketUrl();
-    append(`[connecting] ${url}`);
+    appendLog(`[connecting] ${url}`);
     const ws = new WebSocket(url);
     wsRef.current = ws;
     ws.onopen = () => {
       setConnected(true);
-      append("[open]");
+      appendLog("[open]");
     };
     ws.onclose = () => {
       for (const [, pending] of rpcPendingRef.current) {
@@ -955,9 +962,9 @@ function PiPanel({
       }
       rpcPendingRef.current.clear();
       setConnected(false);
-      append("[closed]");
+      appendLog("[closed]");
     };
-    ws.onerror = () => append("[ws error]");
+    ws.onerror = () => appendLog("[ws error]");
     ws.onmessage = (ev) => {
       try {
         const j = JSON.parse(String(ev.data)) as Record<string, unknown>;
@@ -976,27 +983,32 @@ function PiPanel({
           return;
         }
         if (j.type === "pi_event") {
-          append(formatPiEventLine((j as { event?: unknown }).event));
+          const ev = (j as { event?: unknown }).event;
+          setPiStream((prev) => reducePiEvent(prev, ev));
+          const diag = piEventToDiagnosticLine(ev);
+          if (diag) onPiLine?.(diag);
         } else if (j.type === "pi_unparsed_line") {
-          append(`[unparsed stdout] ${String((j as { line?: string }).line ?? "")}`);
+          appendLog(
+            `[unparsed stdout] ${String((j as { line?: string }).line ?? "")}`,
+          );
         } else if (j.type === "pi_stderr") {
-          append(`[stderr] ${j.data}`);
+          appendLog(`[stderr] ${j.data}`);
         } else if (j.type === "sandbox") {
-          append(
+          appendLog(
             `[sandbox] mode=${String(j.mode)} cwd=${String(j.cwd)} session=${String(j.sessionId)}`,
           );
         } else if (j.type === "error") {
-          append(`[error] ${String(j.message)}`);
+          appendLog(`[error] ${String(j.message)}`);
         } else if (j.type === "stub_ack") {
-          append(`[stub] prompt accepted (test mode only)`);
+          appendLog(`[stub] prompt accepted (test mode only)`);
         } else {
-          append(JSON.stringify(j));
+          appendLog(JSON.stringify(j));
         }
       } catch {
-        append(String(ev.data));
+        appendLog(String(ev.data));
       }
     };
-  }, [append]);
+  }, [appendLog, onPiLine]);
 
   useEffect(() => {
     if (apiReachable !== true) return;
@@ -1024,7 +1036,7 @@ function PiPanel({
           : null,
     };
     ws.send(JSON.stringify(payload));
-    append(`[sent] mode=${mode} node=${selectedNodeId ?? "—"}`);
+    appendLog(`[sent] mode=${mode} node=${selectedNodeId ?? "—"}`);
   };
 
   return (
@@ -1173,7 +1185,7 @@ function PiPanel({
         </button>
       </div>
       <h3 style={{ marginTop: "1rem", fontSize: "0.9rem" }}>Stream</h3>
-      <div className="pi-log">{log.join("\n")}</div>
+      <PiStreamView blocks={piStream.blocks} />
     </div>
   );
 }
