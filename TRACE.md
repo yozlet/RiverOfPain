@@ -11,7 +11,7 @@ Use this table so every significant design chunk **serves** explicit **objective
 | `packages/server` orchestrator | O1, O2, O6 | C-orchestrator-inject, C-gates, C-tdd |
 | `packages/web` O&C + tree UI + API offline callout | O1, O2, O4, O5, O7 | C-gates, C-oc-steering, S-in-product-diagnostics |
 | Root `OBJECTIVES.md` / `CONSTRAINTS.md` | O5 | C-oc-steering |
-| **V1 delivery shape** (table in `CONSTRAINTS.md`) | O1–O7 | (implementation constraints above) |
+| **V1 delivery shape** (table in `CONSTRAINTS.md`) | O1–O9 | (implementation constraints above) |
 
 When adding ADRs or plans, add a row here or prefix the doc with:
 
