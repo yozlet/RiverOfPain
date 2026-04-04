@@ -6,7 +6,7 @@
 
 1. **`SANDBOX_MODE=copy` (default)**  
    - Before each Pi session, the backend copies the **project root** into `os.tmpdir()/riverofpain-sandboxes/<projectKey>/<sessionId>/` (excluding `node_modules`, `.git`, `.riverofpain`, `dist`, `build` to keep copies fast). The copy **cannot** live under the project root: Node’s `fs.cpSync` rejects “copy directory into its own subdirectory.”  
-   - Pi is spawned with `cwd` = that directory. A root **`.env`** file is **included** in the copy so tools that read `.env` from `cwd` still see it; the server also loads `.env` at startup and passes matching keys through `process.env` to Pi.  
+   - Pi’s session **`cwd`** is that directory (embedded in-process by default, or a subprocess if `RIVEROFPAIN_PI_SUBPROCESS=1`; see [`PI_LLM.md`](PI_LLM.md#how-riverofpain-runs-pi-embedded-vs-subprocess)). A root **`.env`** file is **included** in the copy so tools that read `.env` from `cwd` still see it; the server also loads `.env` at startup and passes matching keys through `process.env` to Pi.  
    - **Git / credentials**: the copy **excludes `.git`** in v1; Pi operates on a plain tree. Reconcile changes manually or via future “apply patch back” workflow. This avoids leaking host credentials into the sandbox.  
    - **Trade-off**: No `git push` from inside sandbox without a later enhancement.
 
@@ -36,7 +36,7 @@ Apple’s **Containerization** framework (WWDC 2025, [*Meet Containerization*](h
 
 - **Isolation model:** Each container runs in its **own lightweight Linux VM** (not a single shared “big VM” for all containers), with sub-second startup, **per-container IP**, and **per-container directory sharing** (only the container that mounts a path sees it) — aligned with **Bounded execution** / **C-isolation**.
 - **Images:** OCI-compatible pulls (e.g. `container image pull alpine:latest`, `container run -t -i alpine:latest sh` as shown in the session).
-- **Integration caveat:** Containers are **Linux userlands**. Today Pi is typically run as a **host macOS** Node process. A future **`SANDBOX_MODE=containerization`** (or similar) would mean running **Node + Pi inside a Linux image** (e.g. arm64 Linux), mounting only the workspace into that environment — not a trivial swap for `spawn('pi', …)` on the host, but a strong candidate when you want **first-party, Mac-native** container infrastructure instead of Docker/Podman.
+- **Integration caveat:** Containers are **Linux userlands**. Today Pi runs inside the **host macOS** RiverOfPain server process (or an optional local subprocess). A future **`SANDBOX_MODE=containerization`** (or similar) would mean running **Node + Pi inside a Linux image** (e.g. arm64 Linux), mounting only the workspace into that environment — not a trivial swap for “run Pi on the host,” but a strong candidate when you want **first-party, Mac-native** container infrastructure instead of Docker/Podman.
 
 **When to reconsider v1 copy/workspace:** Once you target only OS versions that ship or support this stack reliably, evaluate Containerization vs **Docker/Podman** for the same “Pi in isolated Linux + bind-mounted repo” pattern (**S-docker**).
 
@@ -54,7 +54,7 @@ Apple’s **Containerization** framework (WWDC 2025, [*Meet Containerization*](h
 | `RIVEROFPAIN_PROJECT_ALLOWLIST` | comma-separated absolute paths | When set, UI may switch among these roots; see root README |
 | `RIVEROFPAIN_ACTIVE_PROJECT_STORE` | absolute path to JSON file | Optional override for persisted active project when using allowlist |
 | `OPENAI_API_KEY` | string | Passed through to Pi when using OpenAI / OpenAI-compatible providers |
-| `OPENAI_BASE_URL` | URL | Optional; custom base URL for OpenAI-compatible APIs (same convention as the OpenAI Node SDK); passed through to Pi |
+| `OPENAI_BASE_URL` | URL | Optional; custom base URL for OpenAI-compatible APIs (same convention as the OpenAI Node SDK); passed through to Pi. When set in the project `.env`, it overrides the shell value for that key (see root README / [`docs/PI_LLM.md`](PI_LLM.md)). |
 
 ## Credential story
 

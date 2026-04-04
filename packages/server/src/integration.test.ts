@@ -31,6 +31,7 @@ describe("RiverOfPain HTTP + WebSocket", () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rop-test-"));
     writeFixtureProject(tmpDir);
     process.env.RIVEROFPAIN_WS_STUB = "1";
+    process.env.RIVEROFPAIN_PI_CAPTURE = "0";
     server = createRiverOfPainHttpServer(createSingleProjectContext(tmpDir));
     await new Promise<void>((resolve) => {
       server.listen(0, () => resolve());
@@ -48,6 +49,7 @@ describe("RiverOfPain HTTP + WebSocket", () => {
     });
     fs.rmSync(tmpDir, { recursive: true, force: true });
     delete process.env.RIVEROFPAIN_WS_STUB;
+    delete process.env.RIVEROFPAIN_PI_CAPTURE;
   });
 
   it("GET /api/health returns project root", async () => {
@@ -86,6 +88,29 @@ describe("RiverOfPain HTTP + WebSocket", () => {
 
     const second = JSON.parse(await sendPrompt) as { type: string };
     expect(second.type).toBe("stub_ack");
+
+    const rpcReqId = "test-rpc-models-1";
+    const rpcModels = new Promise<string>((resolve, reject) => {
+      ws.once("message", (d) => resolve(String(d)));
+      ws.once("error", reject);
+      ws.send(
+        JSON.stringify({
+          type: "pi_rpc",
+          requestId: rpcReqId,
+          rpc: { type: "get_available_models" },
+        }),
+      );
+    });
+    const third = JSON.parse(await rpcModels) as {
+      type: string;
+      requestId: string;
+      response: { success: boolean; command: string; data?: { models?: unknown[] } };
+    };
+    expect(third.type).toBe("pi_rpc_result");
+    expect(third.requestId).toBe(rpcReqId);
+    expect(third.response.success).toBe(true);
+    expect(third.response.command).toBe("get_available_models");
+    expect(third.response.data?.models?.length).toBeGreaterThan(0);
 
     ws.close();
   });
@@ -160,6 +185,7 @@ describe.sequential("allowlisted project switching", () => {
     writeFixtureProject(tmpB);
     process.env = { ...savedEnv };
     process.env.RIVEROFPAIN_WS_STUB = "1";
+    process.env.RIVEROFPAIN_PI_CAPTURE = "0";
     process.env.RIVEROFPAIN_PROJECT_ALLOWLIST = `${tmpA},${tmpB}`;
     process.env.RIVEROFPAIN_ACTIVE_PROJECT_STORE = path.join(tmpA, "store.json");
     delete process.env.RIVEROFPAIN_PROJECT_ROOT;

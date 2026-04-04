@@ -5,8 +5,8 @@ Objective-driven **Pi** coding agent with a **local web UI**. Prioritized goals 
 ## Prerequisites
 
 - Node.js 20+
-- An LLM API key in the environment the **server** sees (e.g. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, depending on your Pi provider). For an **OpenAI-compatible** HTTP API with a custom host, set **`OPENAI_BASE_URL`** (and your key in `OPENAI_API_KEY`); Pi’s OpenAI client picks this up from the environment. Optional: copy [`.env.example`](.env.example) to **`.env`** in the repo root — the server loads `.env` at startup (before binding the port) and Pi inherits those variables; `.env` is gitignored.
-- Pi CLI available — either install [`@mariozechner/pi-coding-agent`](https://www.npmjs.com/package/@mariozechner/pi-coding-agent) globally (`pi` on `PATH`) or rely on `npx` (default).
+- An LLM API key in the environment the **server** sees (e.g. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, depending on your Pi provider). For an **OpenAI-compatible** HTTP API with a custom host (e.g. z.ai), set **`OPENAI_BASE_URL`** (usually ending in `/v1`) and **`OPENAI_API_KEY`** in **`.env`** at the **active project root**; if `OPENAI_BASE_URL` is missing, clients default to OpenAI’s host (`platform.openai.com` / `api.openai.com`). Copy [`.env.example`](.env.example) to **`.env`**; `.env` is gitignored. **Precedence:** normal vars use the usual dotenv rule (shell wins). **Exception:** `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_ORG_ID`, `ANTHROPIC_API_KEY`, and `GOOGLE_GENERATIVE_AI_API_KEY` are **re-read from the project `.env` when set there** and override shell/IDE for those keys only so gateway URLs and keys in the repo win. Set `RIVEROFPAIN_SKIP_LLM_ENV_OVERRIDE=1` to disable that behavior. Pi may still need **`~/.pi/agent/models.json`** so the **active model** uses an API your gateway supports (often `openai-completions`, not `openai-responses`) — see [`docs/PI_LLM.md`](docs/PI_LLM.md).
+- **No global `pi` CLI required.** The server depends on [`@mariozechner/pi-coding-agent`](https://www.npmjs.com/package/@mariozechner/pi-coding-agent) as a library and runs Pi **in-process** by default (same Node.js process as the API). Optional: use a **subprocess** JSON-RPC bridge instead — see [`docs/PI_LLM.md`](docs/PI_LLM.md#how-riverofpain-runs-pi-embedded-vs-subprocess).
 
 ## Install & dev
 
@@ -44,7 +44,7 @@ Serve the web `packages/web/dist` with any static host, or open via `vite previe
 | `copy` (default) | Copy project (excluding `node_modules`, `.git`, `.riverofpain`, …) into a temp dir under `os.tmpdir()/riverofpain-sandboxes/<key>/<id>/` (not under the repo — `fs.cpSync` cannot copy into a descendant of the source). Pi `cwd` is the copy. |
 | `workspace` | Pi `cwd` = project root — use for **dogfood** / **Same practice** on a real checkout (prefer a **working clone**, not the live server tree). See [`docs/SANDBOX.md`](docs/SANDBOX.md). |
 
-Optional: `PI_EXECUTABLE` — custom command (e.g. full path to `pi`). Default: `npx -y @mariozechner/pi-coding-agent --mode rpc` (do not insert a bare `--` before `--mode`; Pi rejects it).
+**Pi transport (optional):** By default Pi runs **embedded** in the server. To use the legacy **subprocess** bridge instead, set `RIVEROFPAIN_PI_SUBPROCESS=1` (then the server spawns Pi with JSON-RPC on stdin/stdout). With subprocess mode, `PI_EXECUTABLE` can override the command (e.g. full path to `pi`); if unset, the server uses `npx -y @mariozechner/pi-coding-agent --mode rpc` (do not insert a bare `--` before `--mode`; Pi rejects it). Details: [`docs/PI_LLM.md`](docs/PI_LLM.md#how-riverofpain-runs-pi-embedded-vs-subprocess).
 
 Optional: `RIVEROFPAIN_PROJECT_ROOT` — absolute path to repo root (must contain `OBJECTIVES.md` or legacy `OUTCOMES.md`).
 
@@ -74,7 +74,7 @@ Use RiverOfPain to steer work on **RiverOfPain** (or any repo) with the same O&C
 
 ## Diagnostics and issues
 
-- **Diagnostics** tab: server log lines (including forwarded `console.error` from the API process) over `/ws/diagnostics`, plus the latest **Pi session** stream lines when you have used **Pi session** in this page load. Optional **log tail** fetches the last bytes of a file **under the active project root** via `/api/project-log-tail` (for example build or test logs).
+- **Diagnostics** tab: server log lines (including forwarded `console.error` from the API process) over `/ws/diagnostics`, plus the latest **Pi session** stream lines when you have used **Pi session** in this page load. Every Pi **stdout/stderr** event the server forwards is also appended to **`pi-capture.log`** at the **active project root** (covered by `*.log` in `.gitignore`); open or @-mention that file in Cursor so an agent can read the same output. Pi stderr is mirrored to the **server terminal** as well (disable with `RIVEROFPAIN_PI_STDERR_TO_CONSOLE=0`). Optional **log tail** fetches the last bytes of a file **under the active project root** via `/api/project-log-tail` (for example build or test logs). Disable file capture with `RIVEROFPAIN_PI_CAPTURE=0`.
 - **Issues** tab: file-backed list stored at `.riverofpain/issues.json` in the active project (separate from the design tree).
 
 ## Design tree evolution

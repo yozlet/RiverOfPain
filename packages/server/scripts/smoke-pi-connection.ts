@@ -5,15 +5,15 @@
  * Run from repo: npm run smoke-pi -w @riverofpain/server
  *
  * Requires: built shared + server (or use tsx loading TS — we spawn tsx for the child server too).
- * Uses repo-root `.env` (via dotenv); does not print secrets.
+ * Uses repo-root `.env` (same rules as the server, including LLM key override); does not print secrets.
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { config } from "dotenv";
 import WebSocket from "ws";
+import { loadProjectEnv } from "../src/load-env.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverDir = path.resolve(__dirname, "..");
@@ -165,7 +165,7 @@ async function main(): Promise<void> {
     console.error(`No ${envPath} — create it from .env.example if you use file-based env.`);
   }
 
-  config({ path: envPath, quiet: true });
+  loadProjectEnv(repoRoot);
 
   if (process.env.RIVEROFPAIN_WS_STUB === "1") {
     console.error(

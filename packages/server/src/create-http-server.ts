@@ -31,7 +31,11 @@ import {
   getNodeById,
 } from "./design-store.js";
 import { buildOrchestratorMessage } from "./orchestrator/build-prompt.js";
-import { PiRpcSession } from "./pi-session.js";
+import {
+  appendPiCapture,
+  mirrorPiStderrToConsole,
+} from "./pi-log-capture.js";
+import { PiSession, type PiClientEvent } from "./pi-session.js";
 
 function readObjectivesMarkdown(root: string): string {
   const primary = objectivesPath(root);
@@ -51,6 +55,40 @@ const wsPromptSchema = z.object({
   orchestratorMode: orchestratorModeSchema.default("raw"),
   designNodeId: z.string().nullable().optional(),
 });
+
+const wsPiRpcSchema = z.object({
+  type: z.literal("pi_rpc"),
+  requestId: z.string().min(1).max(256),
+  rpc: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("get_available_models") }),
+    z.object({ type: z.literal("get_state") }),
+    z.object({
+      type: z.literal("set_model"),
+      provider: z.string().min(1),
+      modelId: z.string().min(1),
+    }),
+  ]),
+});
+
+const wsPiClientMessageSchema = z.discriminatedUnion("type", [
+  wsPromptSchema,
+  wsPiRpcSchema,
+]);
+
+/** Pi stdout JSONL line that is an RPC response with correlatable `id`. */
+function parsePiRpcResponseLine(
+  line: string,
+): { id: string; response: Record<string, unknown> } | null {
+  try {
+    const obj = JSON.parse(line) as Record<string, unknown>;
+    if (obj.type !== "response" || typeof obj.id !== "string" || !obj.id) {
+      return null;
+    }
+    return { id: obj.id, response: obj };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Build HTTP + WebSocket server for RiverOfPain (does not call listen).
@@ -270,8 +308,28 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
       }
     };
 
+    const pendingRpcRequestIds = new Set<string>();
+
+    const relayFromPi = (ev: PiClientEvent) => {
+      appendPiCapture(ctx.getProjectRoot(), ev);
+      mirrorPiStderrToConsole(ev);
+      if (ev.type === "pi_line") {
+        const rpcParsed = parsePiRpcResponseLine(ev.line);
+        if (rpcParsed && pendingRpcRequestIds.has(rpcParsed.id)) {
+          pendingRpcRequestIds.delete(rpcParsed.id);
+          send({
+            type: "pi_rpc_result",
+            requestId: rpcParsed.id,
+            response: rpcParsed.response,
+          });
+          return;
+        }
+      }
+      send(ev);
+    };
+
     if (process.env.RIVEROFPAIN_WS_STUB === "1") {
-      send({
+      relayFromPi({
         type: "sandbox",
         sessionId: "stub",
         mode: "workspace",
@@ -282,28 +340,144 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
         try {
           raw = JSON.parse(String(data));
         } catch {
-          send({ type: "error", message: "Invalid JSON" });
+          relayFromPi({ type: "error", message: "Invalid JSON" });
           return;
         }
-        const parsed = wsPromptSchema.safeParse(raw);
+        const parsed = wsPiClientMessageSchema.safeParse(raw);
         if (!parsed.success) {
-          send({
+          relayFromPi({
             type: "error",
-            message: "Expected prompt message",
-            detail: parsed.error.flatten(),
+            message: "Expected prompt or pi_rpc message",
           });
+          return;
+        }
+        if (parsed.data.type === "pi_rpc") {
+          const { requestId, rpc } = parsed.data;
+          pendingRpcRequestIds.add(requestId);
+          if (rpc.type === "get_available_models") {
+            send({
+              type: "pi_rpc_result",
+              requestId,
+              response: {
+                type: "response",
+                id: requestId,
+                command: "get_available_models",
+                success: true,
+                data: {
+                  models: [
+                    {
+                      provider: "stub",
+                      id: "stub-model",
+                      name: "Stub model (test)",
+                      api: "openai-completions",
+                      baseUrl: "https://example.invalid",
+                      reasoning: false,
+                      input: ["text"],
+                      cost: {
+                        input: 0,
+                        output: 0,
+                        cacheRead: 0,
+                        cacheWrite: 0,
+                      },
+                      contextWindow: 128000,
+                      maxTokens: 8192,
+                    },
+                  ],
+                },
+              },
+            });
+            pendingRpcRequestIds.delete(requestId);
+            return;
+          }
+          if (rpc.type === "get_state") {
+            send({
+              type: "pi_rpc_result",
+              requestId,
+              response: {
+                type: "response",
+                id: requestId,
+                command: "get_state",
+                success: true,
+                data: {
+                  model: {
+                    provider: "stub",
+                    id: "stub-model",
+                    name: "Stub model (test)",
+                    api: "openai-completions",
+                    baseUrl: "https://example.invalid",
+                    reasoning: false,
+                    input: ["text"],
+                    cost: {
+                      input: 0,
+                      output: 0,
+                      cacheRead: 0,
+                      cacheWrite: 0,
+                    },
+                    contextWindow: 128000,
+                    maxTokens: 8192,
+                  },
+                  thinkingLevel: "off",
+                  isStreaming: false,
+                  isCompacting: false,
+                  steeringMode: "all",
+                  followUpMode: "all",
+                  sessionFile: undefined,
+                  sessionId: "stub-session",
+                  sessionName: undefined,
+                  autoCompactionEnabled: true,
+                  messageCount: 0,
+                  pendingMessageCount: 0,
+                },
+              },
+            });
+            pendingRpcRequestIds.delete(requestId);
+            return;
+          }
+          if (rpc.type === "set_model") {
+            send({
+              type: "pi_rpc_result",
+              requestId,
+              response: {
+                type: "response",
+                id: requestId,
+                command: "set_model",
+                success: true,
+                data: {
+                  provider: rpc.provider,
+                  id: rpc.modelId,
+                  name: rpc.modelId,
+                  api: "openai-completions",
+                  baseUrl: "https://example.invalid",
+                  reasoning: false,
+                  input: ["text"],
+                  cost: {
+                    input: 0,
+                    output: 0,
+                    cacheRead: 0,
+                    cacheWrite: 0,
+                  },
+                  contextWindow: 128000,
+                  maxTokens: 8192,
+                },
+              },
+            });
+            pendingRpcRequestIds.delete(requestId);
+            return;
+          }
+          pendingRpcRequestIds.delete(requestId);
           return;
         }
         send({ type: "stub_ack", orchestratorMode: parsed.data.orchestratorMode });
       });
+      ws.on("close", () => {
+        pendingRpcRequestIds.clear();
+      });
       return;
     }
 
-    let session: PiRpcSession | null = null;
+    let session: PiSession | null = null;
 
-    session = new PiRpcSession(ctx.getProjectRoot(), (ev) => {
-      send(ev);
-    });
+    session = new PiSession(ctx.getProjectRoot(), relayFromPi);
     session.start();
 
     ws.on("message", (data) => {
@@ -315,13 +489,20 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
         return;
       }
 
-      const parsed = wsPromptSchema.safeParse(raw);
+      const parsed = wsPiClientMessageSchema.safeParse(raw);
       if (!parsed.success) {
         send({
           type: "error",
-          message: "Expected prompt message",
+          message: "Expected prompt or pi_rpc message",
           detail: parsed.error.flatten(),
         });
+        return;
+      }
+
+      if (parsed.data.type === "pi_rpc") {
+        const { requestId, rpc } = parsed.data;
+        pendingRpcRequestIds.add(requestId);
+        session?.sendRpc({ id: requestId, ...rpc });
         return;
       }
 
@@ -377,6 +558,7 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
     });
 
     ws.on("close", () => {
+      pendingRpcRequestIds.clear();
       session?.dispose();
       session = null;
     });

@@ -28,6 +28,11 @@ import {
   putIssues,
   putObjectives,
   waitForApiReachable,
+  parsePiModelOptionValue,
+  piModelOptionValue,
+  type PiModelWire,
+  type PiRpcResultEnvelope,
+  type WsPiRpc,
   type WsPrompt,
 } from "./api";
 
@@ -510,9 +515,13 @@ export function App() {
             <strong>Server</strong> lines come from the API process (
             <code>console.error</code> forwarding and the diagnostics WebSocket).
             <strong> Pi</strong> lines mirror the Pi session stream from this page
-            load (open <strong>Pi session</strong> to generate output). Scoped{" "}
-            <strong>log tail</strong> reads a file path relative to the active
-            project root (for example <code>packages/server/npm-debug.log</code>).
+            load (open <strong>Pi session</strong> to generate output). The same Pi
+            events are appended to <code>pi-capture.log</code> at the{" "}
+            <strong>active project root</strong> (gitignored <code>*.log</code>) so
+            you can share or @-mention that file in Cursor. Pi stderr is also
+            written to the API server terminal. Scoped <strong>log tail</strong>{" "}
+            reads a file path relative to the active project root (for example{" "}
+            <code>packages/server/npm-debug.log</code>).
           </p>
           <div className="detail-grid">
             <div>
@@ -756,7 +765,24 @@ function PiPanel({
   const [message, setMessage] = useState(
     "Summarize the repository structure in three bullets.",
   );
+  const [modelList, setModelList] = useState<PiModelWire[]>([]);
+  const [modelSelectValue, setModelSelectValue] = useState("");
+  const [currentModelSummary, setCurrentModelSummary] = useState("");
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const [applyModelBusy, setApplyModelBusy] = useState(false);
+  const [modelActionsError, setModelActionsError] = useState<string | null>(
+    null,
+  );
   const wsRef = useRef<WebSocket | null>(null);
+  const rpcPendingRef = useRef(
+    new Map<
+      string,
+      {
+        resolve: (data: unknown) => void;
+        reject: (e: Error) => void;
+      }
+    >(),
+  );
 
   const append = useCallback(
     (line: string) => {
@@ -765,6 +791,86 @@ function PiPanel({
     },
     [onPiLine],
   );
+
+  const callPiRpc = useCallback((rpc: WsPiRpc): Promise<unknown> => {
+    return new Promise((resolve, reject) => {
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        reject(new Error("WebSocket not connected"));
+        return;
+      }
+      const requestId =
+        typeof globalThis.crypto?.randomUUID === "function"
+          ? globalThis.crypto.randomUUID()
+          : `r${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const timeoutId = window.setTimeout(() => {
+        const pending = rpcPendingRef.current.get(requestId);
+        if (pending) {
+          rpcPendingRef.current.delete(requestId);
+          pending.reject(new Error("Pi RPC timed out"));
+        }
+      }, 60_000);
+      rpcPendingRef.current.set(requestId, {
+        resolve: (data) => {
+          window.clearTimeout(timeoutId);
+          resolve(data);
+        },
+        reject: (e) => {
+          window.clearTimeout(timeoutId);
+          reject(e);
+        },
+      });
+      ws.send(JSON.stringify({ type: "pi_rpc", requestId, rpc }));
+    });
+  }, []);
+
+  const refreshPiModels = useCallback(async () => {
+    setModelsLoading(true);
+    setModelActionsError(null);
+    try {
+      const [modelsData, stateData] = await Promise.all([
+        callPiRpc({ type: "get_available_models" }) as Promise<{
+          models?: PiModelWire[];
+        }>,
+        callPiRpc({ type: "get_state" }) as Promise<{ model?: PiModelWire }>,
+      ]);
+      const models = modelsData?.models ?? [];
+      setModelList(models);
+      const m = stateData?.model;
+      if (m) {
+        setModelSelectValue(piModelOptionValue(m));
+        setCurrentModelSummary(
+          `${m.name} (${String(m.provider)}/${m.id})`,
+        );
+      } else {
+        setModelSelectValue("");
+        setCurrentModelSummary("No model selected");
+      }
+    } catch (e) {
+      setModelActionsError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setModelsLoading(false);
+    }
+  }, [callPiRpc]);
+
+  const applySelectedModel = useCallback(async () => {
+    const parsed = parsePiModelOptionValue(modelSelectValue);
+    if (!parsed) return;
+    setApplyModelBusy(true);
+    setModelActionsError(null);
+    try {
+      await callPiRpc({
+        type: "set_model",
+        provider: parsed.provider,
+        modelId: parsed.modelId,
+      });
+      await refreshPiModels();
+    } catch (e) {
+      setModelActionsError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setApplyModelBusy(false);
+    }
+  }, [callPiRpc, modelSelectValue, refreshPiModels]);
 
   const connect = useCallback(() => {
     wsRef.current?.close();
@@ -777,6 +883,10 @@ function PiPanel({
       append("[open]");
     };
     ws.onclose = () => {
+      for (const [, pending] of rpcPendingRef.current) {
+        pending.reject(new Error("WebSocket closed"));
+      }
+      rpcPendingRef.current.clear();
       setConnected(false);
       append("[closed]");
     };
@@ -784,6 +894,20 @@ function PiPanel({
     ws.onmessage = (ev) => {
       try {
         const j = JSON.parse(String(ev.data)) as Record<string, unknown>;
+        if (j.type === "pi_rpc_result") {
+          const env = j as unknown as PiRpcResultEnvelope;
+          const pending = rpcPendingRef.current.get(env.requestId);
+          if (pending) {
+            rpcPendingRef.current.delete(env.requestId);
+            const r = env.response;
+            if (r.success === false) {
+              pending.reject(new Error(r.error ?? "Pi RPC failed"));
+            } else {
+              pending.resolve(r.data);
+            }
+          }
+          return;
+        }
         if (j.type === "pi_line") {
           append(j.line as string);
         } else if (j.type === "pi_stderr") {
@@ -812,6 +936,11 @@ function PiPanel({
       wsRef.current?.close();
     };
   }, [connect, apiReachable]);
+
+  useEffect(() => {
+    if (!connected || apiReachable !== true) return;
+    void refreshPiModels();
+  }, [connected, apiReachable, refreshPiModels]);
 
   const sendPrompt = () => {
     const ws = wsRef.current;
@@ -850,10 +979,13 @@ function PiPanel({
       {apiReachable === true ? (
         <>
           <p className="meta">
-            WebSocket opens a Pi RPC subprocess with sandbox cwd (see{" "}
-            <code>SANDBOX_MODE</code>). Requires API keys in the server environment
-            (e.g. <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>,{" "}
-            <code>OPENAI_BASE_URL</code> for a custom OpenAI-compatible endpoint).
+            WebSocket connects to Pi in the API process (embedded library by default;
+            see <code>docs/PI_LLM.md</code>) with sandbox cwd (see{" "}
+            <code>SANDBOX_MODE</code>). API keys and{" "}
+            <code>OPENAI_BASE_URL</code> come from the server environment / project{" "}
+            <code>.env</code>; Pi&apos;s active model and provider list come from{" "}
+            <code>models.json</code> next to your agent dir (often{" "}
+            <code>~/.pi/agent</code> or <code>&lt;project&gt;/.pi/agent</code>).
           </p>
           <p className="meta">
             <strong>Design evolution:</strong> use <strong>decompose</strong> or{" "}
@@ -883,6 +1015,63 @@ function PiPanel({
           }
         >
           Reconnect
+        </button>
+      </div>
+      <h3 style={{ marginTop: "0.75rem", fontSize: "0.9rem" }}>Model</h3>
+      <p className="meta" style={{ marginBottom: "0.35rem" }}>
+        Current: {currentModelSummary || (connected ? "…" : "—")}
+      </p>
+      {modelActionsError ? (
+        <p className="meta" style={{ color: "var(--error, #c62828)" }}>
+          {modelActionsError}
+        </p>
+      ) : null}
+      <div className="row" style={{ alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+        <label className="meta" htmlFor="rop-pi-model-select">
+          Pi model
+        </label>
+        <select
+          id="rop-pi-model-select"
+          value={modelSelectValue}
+          onChange={(e) => setModelSelectValue(e.target.value)}
+          disabled={!connected || modelsLoading || modelList.length === 0}
+          style={{ minWidth: "12rem", flex: "1 1 10rem" }}
+        >
+          {modelList.length === 0 ? (
+            <option value="">
+              {modelsLoading ? "Loading…" : "No models (check models.json / keys)"}
+            </option>
+          ) : (
+            <>
+              <option value="">Select a model…</option>
+              {modelList.map((m) => (
+                <option key={piModelOptionValue(m)} value={piModelOptionValue(m)}>
+                  {m.name} ({String(m.provider)}/{m.id})
+                </option>
+              ))}
+            </>
+          )}
+        </select>
+        <button
+          type="button"
+          className="secondary"
+          disabled={!connected || modelsLoading}
+          onClick={() => void refreshPiModels()}
+        >
+          Refresh list
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={
+            !connected ||
+            !modelSelectValue ||
+            applyModelBusy ||
+            modelsLoading
+          }
+          onClick={() => void applySelectedModel()}
+        >
+          Use selected model
         </button>
       </div>
       <div className="row">

@@ -127,6 +127,7 @@ describe.sequential("e2e dev stack (subprocess)", () => {
         PORT: String(apiPort),
         RIVEROFPAIN_PROJECT_ROOT: tmpDir,
         RIVEROFPAIN_WS_STUB: "1",
+        RIVEROFPAIN_PI_CAPTURE: "0",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -180,6 +181,7 @@ describe.sequential("e2e dev stack (subprocess)", () => {
         PORT: String(apiPort),
         RIVEROFPAIN_PROJECT_ROOT: tmpDir,
         RIVEROFPAIN_WS_STUB: "1",
+        RIVEROFPAIN_PI_CAPTURE: "0",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -258,6 +260,7 @@ describe.sequential("e2e dev stack (subprocess)", () => {
         VITE_DEV_PORT: String(vitePort),
         /** Avoid spawning Pi during WS open in this smoke test. */
         RIVEROFPAIN_WS_STUB: "1",
+        RIVEROFPAIN_PI_CAPTURE: "0",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

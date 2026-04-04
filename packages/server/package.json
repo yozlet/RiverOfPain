@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@mariozechner/pi-coding-agent": "^0.65.0",
     "@riverofpain/shared": "*",
     "cors": "^2.8.5",
     "dotenv": "^17.4.0",

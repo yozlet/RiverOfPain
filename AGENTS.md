@@ -12,7 +12,7 @@ This repository is **RiverOfPain**: a local-first web UI that steers **Pi** with
 ## Layout
 
 - `packages/shared` — Zod schemas, gate transitions, shared types.
-- `packages/server` — Express API, WebSocket → Pi RPC, sandbox cwd, orchestrator (`src/orchestrator/`).
+- `packages/server` — Express API, WebSocket → Pi (embedded `AgentSession` by default; optional subprocess RPC), sandbox cwd, orchestrator (`src/orchestrator/`).
 - `packages/web` — React UI for O&C, design tree, Pi stream.
 
 ## Run locally

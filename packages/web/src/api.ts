@@ -184,3 +184,43 @@ export type WsPrompt = {
   orchestratorMode: OrchestratorMode;
   designNodeId?: string | null;
 };
+
+/** WebSocket → server → Pi RPC (correlated by `requestId`). */
+export type WsPiRpc =
+  | { type: "get_available_models" }
+  | { type: "get_state" }
+  | { type: "set_model"; provider: string; modelId: string };
+
+/** Minimal Pi model fields used by the model selector UI. */
+export type PiModelWire = {
+  provider: string;
+  id: string;
+  name: string;
+  api?: string;
+  baseUrl?: string;
+};
+
+export type PiRpcResultEnvelope = {
+  type: "pi_rpc_result";
+  requestId: string;
+  response: {
+    type: "response";
+    command: string;
+    success: boolean;
+    id?: string;
+    data?: unknown;
+    error?: string;
+  };
+};
+
+export function piModelOptionValue(m: PiModelWire): string {
+  return `${m.provider}\u0000${m.id}`;
+}
+
+export function parsePiModelOptionValue(
+  v: string,
+): { provider: string; modelId: string } | null {
+  const i = v.indexOf("\u0000");
+  if (i <= 0) return null;
+  return { provider: v.slice(0, i), modelId: v.slice(i + 1) };
+}
