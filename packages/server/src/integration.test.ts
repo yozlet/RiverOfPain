@@ -115,6 +115,30 @@ describe("RiverOfPain HTTP + WebSocket", () => {
     ws.close();
   });
 
+  it("WebSocket /ws/pi accepts abort (stub emits agent_end)", async () => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/pi`);
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("ws timeout")), 5000);
+      ws.once("message", () => {
+        clearTimeout(t);
+        resolve();
+      });
+      ws.once("error", reject);
+    });
+    const reply = new Promise<string>((resolve, reject) => {
+      ws.once("message", (d) => resolve(String(d)));
+      ws.once("error", reject);
+    });
+    ws.send(JSON.stringify({ type: "abort" }));
+    const msg = JSON.parse(await reply) as {
+      type: string;
+      event?: { type: string };
+    };
+    expect(msg.type).toBe("pi_event");
+    expect(msg.event?.type).toBe("agent_end");
+    ws.close();
+  });
+
   it("GET /api/projects describes single-project mode", async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/projects`);
     expect(res.ok).toBe(true);

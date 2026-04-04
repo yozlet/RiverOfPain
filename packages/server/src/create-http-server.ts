@@ -70,9 +70,14 @@ const wsPiRpcSchema = z.object({
   ]),
 });
 
+const wsAbortSchema = z.object({
+  type: z.literal("abort"),
+});
+
 const wsPiClientMessageSchema = z.discriminatedUnion("type", [
   wsPromptSchema,
   wsPiRpcSchema,
+  wsAbortSchema,
 ]);
 
 /** Pi stdout JSONL line that is an RPC response with correlatable `id`. */
@@ -366,7 +371,7 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
         if (!parsed.success) {
           relayFromPi({
             type: "error",
-            message: "Expected prompt or pi_rpc message",
+            message: "Expected prompt, abort, or pi_rpc message",
           });
           return;
         }
@@ -486,6 +491,10 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
           pendingRpcRequestIds.delete(requestId);
           return;
         }
+        if (parsed.data.type === "abort") {
+          send({ type: "pi_event", event: { type: "agent_end" } });
+          return;
+        }
         send({ type: "stub_ack", orchestratorMode: parsed.data.orchestratorMode });
       });
       ws.on("close", () => {
@@ -512,7 +521,7 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
       if (!parsed.success) {
         send({
           type: "error",
-          message: "Expected prompt or pi_rpc message",
+          message: "Expected prompt, abort, or pi_rpc message",
           detail: parsed.error.flatten(),
         });
         return;
@@ -522,6 +531,11 @@ export function createRiverOfPainHttpServer(ctx: ProjectContext): http.Server {
         const { requestId, rpc } = parsed.data;
         pendingRpcRequestIds.add(requestId);
         session?.sendRpc({ id: requestId, ...rpc });
+        return;
+      }
+
+      if (parsed.data.type === "abort") {
+        session?.sendRpc({ type: "abort" });
         return;
       }
 

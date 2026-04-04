@@ -187,6 +187,11 @@ export type WsPrompt = {
   designNodeId?: string | null;
 };
 
+/** Ask the server / embedded Pi to abort the current agent run (RPC `abort`). */
+export type WsAbort = {
+  type: "abort";
+};
+
 /** WebSocket → server → Pi RPC (correlated by `requestId`). */
 export type WsPiRpc =
   | { type: "get_available_models" }

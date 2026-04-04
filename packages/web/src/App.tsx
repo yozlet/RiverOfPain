@@ -33,12 +33,13 @@ import {
   type PiModelWire,
   type PiRpcResultEnvelope,
   type WsPiRpc,
+  type WsAbort,
   type WsPrompt,
 } from "./api";
 import { ErrorBanner } from "./ErrorBanner";
 import { PiComposerTextarea } from "./PiComposerTextarea";
 import { PiStreamViewport } from "./PiStreamViewport";
-import { piEventIndicatesTurnComplete } from "./piSessionEvents";
+import { piEventClearsPiWorking } from "./piSessionEvents";
 import {
   appendLogLine,
   initialPiStreamState,
@@ -994,7 +995,7 @@ function PiPanel({
         if (j.type === "pi_event") {
           const ev = (j as { event?: unknown }).event;
           setPiStream((prev) => reducePiEvent(prev, ev));
-          if (piEventIndicatesTurnComplete(ev)) setPiWorking(false);
+          if (piEventClearsPiWorking(ev)) setPiWorking(false);
           const diag = piEventToDiagnosticLine(ev);
           if (diag) onPiLine?.(diag);
         } else if (j.type === "pi_unparsed_line") {
@@ -1052,7 +1053,15 @@ function PiPanel({
     setSendSeq((n) => n + 1);
   };
 
+  const sendAbort = () => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const payload: WsAbort = { type: "abort" };
+    ws.send(JSON.stringify(payload));
+  };
+
   const canSend = connected && message.trim().length > 0 && !piWorking;
+  const canStop = connected && piWorking;
 
   return (
     <div className="panel pi-session-panel">
@@ -1199,25 +1208,29 @@ function PiPanel({
           />
           <p className="meta pi-session-composer-hint">
             <kbd>Shift</kbd>+<kbd>Enter</kbd> to send · <kbd>Enter</kbd> for a new
-            line
+            line · <strong>Stop</strong> aborts the current Pi run
           </p>
           <div className="toolbar">
-            <button
-              type="button"
-              className="primary pi-send-btn"
-              onClick={sendPrompt}
-              disabled={!canSend}
-              aria-busy={piWorking}
-            >
-              {piWorking ? (
-                <>
-                  <span className="pi-send-spinner" aria-hidden />
-                  Working…
-                </>
-              ) : (
-                "Send to Pi"
-              )}
-            </button>
+            {piWorking ? (
+              <button
+                type="button"
+                className="secondary pi-stop-btn"
+                onClick={sendAbort}
+                disabled={!canStop}
+                aria-label="Stop Pi"
+              >
+                Stop
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary"
+                onClick={sendPrompt}
+                disabled={!canSend}
+              >
+                Send to Pi
+              </button>
+            )}
           </div>
         </div>
       </div>

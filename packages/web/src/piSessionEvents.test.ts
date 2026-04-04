@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { piEventIndicatesTurnComplete } from "./piSessionEvents";
+import {
+  piEventClearsPiWorking,
+  piEventIndicatesTurnComplete,
+} from "./piSessionEvents";
 
 describe("piEventIndicatesTurnComplete", () => {
-  it("is true for turn_end and agent_end", () => {
-    expect(piEventIndicatesTurnComplete({ type: "turn_end" })).toBe(true);
+  it("is true for agent_end only (not turn_end — turns can continue after turn_end)", () => {
     expect(piEventIndicatesTurnComplete({ type: "agent_end" })).toBe(true);
+    expect(piEventIndicatesTurnComplete({ type: "turn_end" })).toBe(false);
   });
 
   it("is true when auto_retry finishes (so the UI does not stay stuck)", () => {
@@ -37,5 +40,36 @@ describe("piEventIndicatesTurnComplete", () => {
       }),
     ).toBe(false);
     expect(piEventIndicatesTurnComplete(null)).toBe(false);
+  });
+});
+
+describe("piEventClearsPiWorking", () => {
+  it("is true for agent_end and for abort RPC ack (success or failure)", () => {
+    expect(piEventClearsPiWorking({ type: "agent_end" })).toBe(true);
+    expect(
+      piEventClearsPiWorking({
+        type: "response",
+        command: "abort",
+        success: true,
+      }),
+    ).toBe(true);
+    expect(
+      piEventClearsPiWorking({
+        type: "response",
+        command: "abort",
+        success: false,
+        error: "x",
+      }),
+    ).toBe(true);
+  });
+
+  it("is false for unrelated response commands", () => {
+    expect(
+      piEventClearsPiWorking({
+        type: "response",
+        command: "prompt",
+        success: true,
+      }),
+    ).toBe(false);
   });
 });

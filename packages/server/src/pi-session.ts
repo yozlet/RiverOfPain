@@ -330,6 +330,22 @@ class PiEmbeddedSession {
       return;
     }
 
+    if (type === "abort") {
+      try {
+        await rt.session.abort();
+        emitLine({ id, type: "response", command: "abort", success: true });
+      } catch (e) {
+        emitLine({
+          id,
+          type: "response",
+          command: "abort",
+          success: false,
+          error: e instanceof Error ? e.message : String(e),
+        });
+      }
+      return;
+    }
+
     emitLine({
       id,
       type: "response",
