@@ -22,3 +22,7 @@ Do not show a bare **“Error”** or raw `throw` with an empty message. Use **`
 ## Run locally
 
 See root [`README.md`](README.md).
+
+## Implementation plan
+
+[`TASKS.md`](TASKS.md) — prioritized task list for getting to dogfooding and beyond. Consult it before starting implementation work.
