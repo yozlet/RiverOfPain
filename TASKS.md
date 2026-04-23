@@ -45,14 +45,14 @@ Add node management so the design tree is fully editable from the web UI.
 - [x] Tests: add-node, delete-node, delete-with-children, gate-transitions unchanged (6 tests)
 - [x] `npm test` green (91 total), `npm run build` clean
 
-### 0.4 Populate the real design tree `[ ]`
+### 0.4 Populate the real design tree `[x]`
 
 Replace the skeleton tree with nodes that reflect actual work items.
 
-- [ ] Decompose the root node into real capabilities based on the codebase as it stands
-- [ ] Promote nodes through gates as appropriate (at least the orchestrator should be `agreed` or beyond)
-- [ ] Create implementation leaves for Phase 1 work (session persistence)
-- [ ] Verify the tree loads, edits, and saves correctly from the UI
+- [x] Decompose the root node into real capabilities based on the codebase as it stands
+- [x] Promote nodes through gates as appropriate (existing components → `agreed`)
+- [x] Create implementation leaves for Phase 1 work (session persistence)
+- [x] Verify the tree loads, edits, and saves correctly from the UI (11 nodes verified via API)
 
 ---
 
