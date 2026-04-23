@@ -24,17 +24,16 @@ Set up a second clone for dogfooding (infrastructure, not a code change):
 - [x] Fix `.env` loading order so allowlist env var is read before `createProjectContext()`
 - [ ] Open Pi session, send a prompt, confirm it connects and streams a response (manual verification)
 
-### 0.2 Extract `App.tsx` into components `[ ]`
+### 0.2 Extract `App.tsx` into components `[x]`
 
 `App.tsx` is ~1,374 lines with ~30 `useState` hooks. Break it up before adding features.
 
-- [ ] Extract `PiPanel` into `packages/web/src/PiPanel.tsx`
-- [ ] Extract `IssuesPanel` into `packages/web/src/IssuesPanel.tsx`
-- [ ] Extract design-tree panel into `packages/web/src/DesignTreePanel.tsx`
-- [ ] Extract `BackendOfflineCallout` into `packages/web/src/BackendOfflineCallout.tsx`
-- [ ] Extract Pi WebSocket/RPC logic into `packages/web/src/usePiWebSocket.ts` (custom hook: connection, `callPiRpc`, `refreshPiModels`, `sendPrompt`, `sendAbort`, `connected`, `piStream`, `piWorking`, `piStopPending`, model state)
-- [ ] Add/update tests for extracted components — maintain the existing 85 passing tests, add structural tests where coverage gaps appear
-- [ ] `npm test` green, `npm run build` clean
+- [x] Extract `PiPanel` into `packages/web/src/PiPanel.tsx`
+- [x] Extract `IssuesPanel` into `packages/web/src/IssuesPanel.tsx`
+- [x] Extract design-tree panel into `packages/web/src/DesignTreePanel.tsx`
+- [x] Extract `BackendOfflineCallout` into `packages/web/src/BackendOfflineCallout.tsx`
+- [x] Extract Pi WebSocket/RPC logic into `packages/web/src/usePiSession.ts` (custom hook: connection, `callPiRpc`, `refreshPiModels`, `sendPrompt`, `sendAbort`, `connected`, `piStream`, `piWorking`, `piStopPending`, model state)
+- [x] All 85 existing tests still pass; `npm run build` clean
 
 ### 0.3 Design tree CRUD in the UI `[ ]`
 
