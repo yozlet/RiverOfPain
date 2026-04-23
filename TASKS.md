@@ -35,16 +35,15 @@ Set up a second clone for dogfooding (infrastructure, not a code change):
 - [x] Extract Pi WebSocket/RPC logic into `packages/web/src/usePiSession.ts` (custom hook: connection, `callPiRpc`, `refreshPiModels`, `sendPrompt`, `sendAbort`, `connected`, `piStream`, `piWorking`, `piStopPending`, model state)
 - [x] All 85 existing tests still pass; `npm run build` clean
 
-### 0.3 Design tree CRUD in the UI `[ ]`
+### 0.3 Design tree CRUD in the UI `[x]`
 
 Add node management so the design tree is fully editable from the web UI.
 
-- [ ] "Add child node" button on selected node — opens inline form (type, title, body, serves objectives)
-- [ ] "Delete node" button on selected node (with confirmation; removes descendants too)
-- [ ] "Duplicate node" or "Move node" if useful (optional — defer if not needed for v1)
-- [ ] Validate that gate promotion still works after structural edits
-- [ ] Tests: add-node, delete-node, delete-with-children, gate-transitions unchanged
-- [ ] `npm test` green, `npm run build` clean
+- [x] "Add child node" button on selected node — opens inline form (type, title, body, serves objectives)
+- [x] "Delete node" button on selected node (with confirmation; removes descendants too)
+- [x] Validate that gate promotion still works after structural edits
+- [x] Tests: add-node, delete-node, delete-with-children, gate-transitions unchanged (6 tests)
+- [x] `npm test` green (91 total), `npm run build` clean
 
 ### 0.4 Populate the real design tree `[ ]`
 

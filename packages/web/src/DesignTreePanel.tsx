@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import type { DesignNode, DesignTree, GateStatus } from "@riverofpain/shared";
+import { useMemo, useState } from "react";
+import { designNodeTypeSchema, type DesignNode, type DesignTree, type GateStatus } from "@riverofpain/shared";
 import { GATE_TRANSITIONS } from "@riverofpain/shared";
 import { getDesignTree, patchNodeStatus, putDesignTree } from "./api";
 import { normalizeUnknownError, type UserFacingError } from "./user-facing-error";
@@ -10,6 +10,25 @@ function gateLabel(s: GateStatus): string {
 
 function nextStatuses(from: GateStatus): GateStatus[] {
   return GATE_TRANSITIONS[from];
+}
+
+/** Collect all descendant IDs of `parentId` (not including `parentId`). */
+function descendantIds(nodes: DesignNode[], parentId: string): Set<string> {
+  const byParent = new Map<string, DesignNode[]>();
+  for (const n of nodes) {
+    const k = n.parentId ?? "";
+    if (!byParent.has(k)) byParent.set(k, []);
+    byParent.get(k)!.push(n);
+  }
+  const out = new Set<string>();
+  const walk = (pid: string) => {
+    for (const child of byParent.get(pid) ?? []) {
+      out.add(child.id);
+      walk(child.id);
+    }
+  };
+  walk(parentId);
+  return out;
 }
 
 export function DesignTreePanel({
@@ -27,6 +46,11 @@ export function DesignTreePanel({
   onStatusMessage: (msg: string) => void;
   onError: (err: UserFacingError | null) => void;
 }) {
+  const [addingChild, setAddingChild] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newType, setNewType] = useState<DesignNode["type"]>("component");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
   const selected = useMemo(() => {
     if (!selectedId) return null;
     return tree.nodes.find((n) => n.id === selectedId) ?? null;
@@ -43,9 +67,9 @@ export function DesignTreePanel({
     onUpdateTree({ ...tree, nodes });
   };
 
-  const saveTree = async () => {
+  const saveTree = async (treeToSave: DesignTree = tree) => {
     try {
-      await putDesignTree(tree);
+      await putDesignTree(treeToSave);
       onStatusMessage("Design tree saved");
     } catch (e) {
       onError(normalizeUnknownError(e, { operation: "PUT /api/design-tree" }));
@@ -62,6 +86,43 @@ export function DesignTreePanel({
     } catch (e) {
       onError(normalizeUnknownError(e, { operation: `PATCH design node status → ${to}` }));
     }
+  };
+
+  const addChild = async () => {
+    if (!selectedId || !newTitle.trim()) return;
+    const id = `n-${crypto.randomUUID().slice(0, 8)}`;
+    const newNode: DesignNode = {
+      id,
+      parentId: selectedId,
+      type: newType,
+      title: newTitle.trim(),
+      bodyMarkdown: "",
+      status: "draft",
+      servesObjectives: [],
+    };
+    const updated = { ...tree, nodes: [...tree.nodes, newNode] };
+    onUpdateTree(updated);
+    onSelect(newNode.id);
+    setAddingChild(false);
+    setNewTitle("");
+    await saveTree(updated);
+  };
+
+  const deleteNode = async (nodeId: string) => {
+    const desc = descendantIds(tree.nodes, nodeId);
+    desc.add(nodeId);
+    const updated = {
+      ...tree,
+      nodes: tree.nodes.filter((n) => !desc.has(n.id)),
+    };
+    onUpdateTree(updated);
+    setConfirmDeleteId(null);
+    // Select parent of deleted node, or first root
+    const deleted = tree.nodes.find((n) => n.id === nodeId);
+    if (deleted?.parentId) {
+      onSelect(deleted.parentId);
+    }
+    await saveTree(updated);
   };
 
   const sortedNodes = useMemo(() => {
@@ -83,6 +144,8 @@ export function DesignTreePanel({
     walk(null, 0);
     return out;
   }, [tree]);
+
+  const nodeTypeOptions = designNodeTypeSchema.options;
 
   return (
     <div className="panel">
@@ -153,6 +216,46 @@ export function DesignTreePanel({
                 }
               />
               <div className="toolbar">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setAddingChild(true);
+                    setNewTitle("");
+                    setNewType("component");
+                  }}
+                >
+                  Add child node
+                </button>
+                {selected.parentId !== null ? (
+                  confirmDeleteId === selected.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary"
+                        style={{ color: "var(--accent)" }}
+                        onClick={() => void deleteNode(selected.id)}
+                      >
+                        Confirm delete
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setConfirmDeleteId(selected.id)}
+                    >
+                      Delete node
+                    </button>
+                  )
+                ) : null}
                 {nextStatuses(selected.status)
                   .filter((s) => s !== selected.status)
                   .map((s) => (
@@ -165,10 +268,61 @@ export function DesignTreePanel({
                       → {gateLabel(s)}
                     </button>
                   ))}
-                <button type="button" className="primary" onClick={saveTree}>
+                <button type="button" className="primary" onClick={() => void saveTree()}>
                   Save tree
                 </button>
               </div>
+              {addingChild ? (
+                <div
+                  style={{
+                    marginTop: "0.75rem",
+                    padding: "0.65rem 0.75rem",
+                    border: "1px solid var(--border)",
+                    borderRadius: 8,
+                    background: "var(--surface)",
+                  }}
+                >
+                  <label className="meta">New node title</label>
+                  <input
+                    type="text"
+                    style={{ width: "100%", marginBottom: "0.35rem" }}
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    autoFocus
+                  />
+                  <label className="meta">New node type</label>
+                  <select
+                    value={newType}
+                    onChange={(e) =>
+                      setNewType(e.target.value as DesignNode["type"])
+                    }
+                    style={{ marginBottom: "0.5rem" }}
+                  >
+                    {nodeTypeOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt.replace(/_/g, " ")}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="toolbar" style={{ marginTop: "0.35rem" }}>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={!newTitle.trim()}
+                      onClick={() => void addChild()}
+                    >
+                      Create node
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setAddingChild(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </>
           ) : (
             <p className="meta">Select a node</p>
